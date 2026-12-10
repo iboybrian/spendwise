@@ -24,8 +24,10 @@ async function groq(system: string, user: string, extra: Record<string, unknown>
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      model: 'llama-3.1-8b-instant',
-      max_tokens: 50,
+      model: 'openai/gpt-oss-20b',
+      // Reasoning model: its thinking counts against max_tokens, so keep effort low and leave headroom.
+      reasoning_effort: 'low',
+      max_tokens: 400,
       temperature: 0,
       messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
       ...extra,
@@ -56,7 +58,7 @@ serve(async (req) => {
 - description: 1 to 3 words naming what was bought, in the sentence's language, first letter capitalized ("Almuerzo", "Uber al trabajo").
 - category: exactly one of Food, Transport, Entertainment, Health, Shopping, Home, Education, Other.`,
         text,
-        { max_tokens: 100, response_format: { type: 'json_object' } },
+        { response_format: { type: 'json_object' } },
       )
       const parsed = JSON.parse(raw)
       const parsedAmount = Number(parsed.amount)

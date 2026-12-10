@@ -311,6 +311,21 @@ export default function HomeScreen() {
     }
   };
 
+  // "coca cola 3 pesos" → amount, short description, category. Offline: regex amount only.
+  const parseExpenseText = async (text: string) => {
+    let amount = parseAmount(text);
+    let description: string | null = null;
+    let category = 'Other';
+    if (await checkIsOnline()) {
+      const { data, error } = await supabase.functions.invoke('categorize-expense', { body: { text } });
+      if (error) console.warn('categorize-expense failed', error);
+      if (data?.category) category = data.category;
+      if (typeof data?.amount === 'number') amount = data.amount;
+      if (data?.description) description = data.description;
+    }
+    return { amount, description, category };
+  };
+
   // Dictate → prefill the Quick-Add modal → user just confirms with Save.
   const handleDictate = async () => {
     setListening(true);
@@ -318,27 +333,32 @@ export default function HomeScreen() {
       const text = await listen(speechLang(i18n.language));
       if (!text) return;
 
-      let amount = parseAmount(text);
-      let description = text.charAt(0).toUpperCase() + text.slice(1);
-      let category = 'Other';
-      if (await checkIsOnline()) {
-        // `description` too, so a not-yet-redeployed function still categorizes.
-        const { data } = await supabase.functions.invoke('categorize-expense', {
-          body: { text, description: text },
-        });
-        if (data?.category) category = data.category;
-        if (typeof data?.amount === 'number') amount = data.amount;
-        if (data?.description) description = data.description;
-      }
-
+      const { amount, description, category } = await parseExpenseText(text);
       setQuickAmount(amount != null ? String(amount) : '');
-      setQuickDescription(description);
+      setQuickDescription(description ?? text.charAt(0).toUpperCase() + text.slice(1));
       setQuickCategory(category);
       setShowQuickAdd(true);
     } catch (err: any) {
       Alert.alert(t('common.error'), err?.message === 'not-allowed' ? t('dictation.micDenied') : t('dictation.failed'));
     } finally {
       setListening(false);
+    }
+  };
+
+  // Typed or keyboard-dictated sentence in Description: split it like the mic does,
+  // without overwriting an amount or category the user already set.
+  const handleDescriptionBlur = async () => {
+    const text = quickDescription.trim();
+    if (text.length < 3) return;
+    try {
+      const { amount, description, category } = await parseExpenseText(text);
+      if (!quickAmount && amount != null) {
+        setQuickAmount(String(amount));
+        if (description) setQuickDescription(description);
+      }
+      if (quickCategory === 'Other') setQuickCategory(category);
+    } catch (err) {
+      console.warn('parse description failed', err);
     }
   };
 
@@ -659,6 +679,7 @@ export default function HomeScreen() {
                   placeholderTextColor={secondaryText}
                   value={quickDescription}
                   onChangeText={setQuickDescription}
+                  onBlur={handleDescriptionBlur}
                 />
               </View>
 
