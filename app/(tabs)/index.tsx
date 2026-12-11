@@ -115,6 +115,7 @@ export default function HomeScreen() {
   // Quick-add modal state
   const [showQuickAdd, setShowQuickAdd] = useState(false);
   const [listening, setListening] = useState(false);
+  const [dictationHint, setDictationHint] = useState('');
   const [quickAmount, setQuickAmount] = useState('');
   const [quickDescription, setQuickDescription] = useState('');
   const [quickCategory, setQuickCategory] = useState('Other');
@@ -326,14 +327,31 @@ export default function HomeScreen() {
     return { amount, description, category };
   };
 
+  const dictate = async (lang: string) => {
+    const text = await listen(lang);
+    return text ? { text, ...(await parseExpenseText(text)) } : null;
+  };
+
   // Dictate → prefill the Quick-Add modal → user just confirms with Save.
+  // Speech recognition hears one language per attempt: app language first; a result with
+  // no amount is usually the wrong language, so ask once more in the other one.
   const handleDictate = async () => {
     setListening(true);
     try {
-      const text = await listen(speechLang(i18n.language));
-      if (!text) return;
+      const other = i18n.language === 'en' ? 'es' : 'en';
+      let result = await dictate(speechLang(i18n.language));
+      if (result && result.amount == null) {
+        setDictationHint(t(other === 'en' ? 'dictation.retryEn' : 'dictation.retryEs'));
+        try {
+          const retry = await dictate(speechLang(other));
+          if (retry?.amount != null) result = retry;
+        } catch {
+          // ponytail: Android Chrome may refuse start() without a fresh tap; keep the first result.
+        }
+      }
+      if (!result) return;
 
-      const { amount, description, category } = await parseExpenseText(text);
+      const { text, amount, description, category } = result;
       setQuickAmount(amount != null ? String(amount) : '');
       setQuickDescription(description ?? text.charAt(0).toUpperCase() + text.slice(1));
       setQuickCategory(category);
@@ -342,6 +360,7 @@ export default function HomeScreen() {
       Alert.alert(t('common.error'), err?.message === 'not-allowed' ? t('dictation.micDenied') : t('dictation.failed'));
     } finally {
       setListening(false);
+      setDictationHint('');
     }
   };
 
@@ -615,6 +634,9 @@ export default function HomeScreen() {
 
       {canDictate && (
         <View style={styles.micFabContainer}>
+          {!!dictationHint && (
+            <Text style={[styles.micHint, { backgroundColor: cardBg, color: textColor }]}>{dictationHint}</Text>
+          )}
           <AnimatedPressable
             style={[styles.micFab, { backgroundColor: listening ? '#EF4444' : cardBg }]}
             onPress={handleDictate}
@@ -764,6 +786,10 @@ const styles = StyleSheet.create({
   expenseAmount: { fontSize: 18, fontWeight: '700', flexShrink: 1, minWidth: 0 },
   fabContainer: { position: 'absolute', bottom: 24, right: 24 },
   micFabContainer: { position: 'absolute', bottom: 100, right: 30 },
+  micHint: {
+    position: 'absolute', right: 0, bottom: 62, width: 220,
+    padding: 10, borderRadius: 12, fontSize: 13, overflow: 'hidden',
+  },
   micFab: {
     width: 52, height: 52, borderRadius: 26,
     justifyContent: 'center', alignItems: 'center',

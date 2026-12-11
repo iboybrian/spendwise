@@ -37,6 +37,8 @@ const resources = {
             dictation: {
                 button: 'Dictate an expense',
                 failed: "Couldn't understand that. Try again.",
+                retryEn: 'No amount heard. Say it again in English…',
+                retryEs: 'No amount heard. Say it again in Spanish…',
                 micDenied: 'Allow microphone access in your browser to dictate expenses.',
             },
             expenses: {
@@ -195,6 +197,8 @@ const resources = {
             dictation: {
                 button: 'Dictar un gasto',
                 failed: 'No te entendí. Intenta de nuevo.',
+                retryEn: 'No oí un monto. Repítelo en inglés…',
+                retryEs: 'No oí un monto. Repítelo en español…',
                 micDenied: 'Permite el acceso al micrófono en tu navegador para dictar gastos.',
             },
             expenses: {
