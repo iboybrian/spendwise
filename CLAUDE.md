@@ -11,14 +11,15 @@ npm run ios        # expo start --ios
 npm run web        # expo start --web
 npm run lint       # expo lint (ESLint, eslint-config-expo)
 
-node lib/dates.test.ts   # the only test file; plain node:assert, Node >=23 strips the types
+node lib/dates.test.ts    # plain node:assert, Node >=23 strips the types
+node lib/search.test.ts
 ```
 
 Supabase Edge Functions deploy via `supabase functions deploy <name>`. The web build is deployed by Vercel using [vercel.json](vercel.json) (`npx expo export -p web` → `dist`, all paths rewritten to `/` for client-side routing).
 
 ## Stack
 
-Expo SDK 54 (new architecture) + React Native 0.81 + TypeScript, Expo Router file-based routing, Zustand for state, Supabase (Postgres + Auth + Deno Edge Functions), i18next (en/es, inline resources in [lib/i18n.ts](lib/i18n.ts)). AI categorization uses Groq (Llama 3.1) via the `categorize-expense` edge function.
+Expo SDK 54 (new architecture) + React Native 0.81 + TypeScript, Expo Router file-based routing, Zustand for state, Supabase (Postgres + Auth + Deno Edge Functions), i18next (en/es, inline resources in [lib/i18n.ts](lib/i18n.ts)). AI features use Groq (`openai/gpt-oss-20b`) via edge functions.
 
 Env vars `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` come from `.env`.
 
@@ -64,7 +65,7 @@ Two overlapping runs can both see the same day as missing, so the write is an `u
 
 [supabase/schema.sql](supabase/schema.sql) is the source of truth: `users`, `expenses`, `recurring_expenses`, `weekly_reports`, all with per-user RLS (`auth.uid()`). A `handle_new_user` trigger auto-creates the `users` profile row on signup — the client never inserts into `users`, only updates.
 
-Edge functions in [supabase/functions/](supabase/functions/): `categorize-expense` (Groq categorizes a description into a fixed category list) and `weekly-summary`.
+Edge functions in [supabase/functions/](supabase/functions/): `categorize-expense` (Groq categorizes a description into a fixed category list) and `weekly-summary` (on demand from [app/weekly-summary.tsx](app/weekly-summary.tsx): summarizes one week for the calling user, under their own RLS, and inserts a `weekly_reports` row; the client sends the week's local dates because the server only knows UTC). Both use `openai/gpt-oss-20b`; Groq retired `llama-3.1-8b-instant`.
 
 ## Language / i18n
 

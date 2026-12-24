@@ -17,11 +17,12 @@ import { Skeleton, SkeletonRows } from '@/components/skeleton';
 import * as haptics from '@/lib/haptics';
 import { checkIsOnline } from '@/lib/connectivity';
 import { toLocalDateStr, startOfWeek } from '@/lib/dates';
+import { matchesSearch } from '@/lib/search';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import {
     Plus, Coffee, Car, Film, Heart, ShoppingBag,
     Home as HomeIcon, Book, Package, Trash2, X,
-    ChevronDown, Check, RefreshCw, Zap, Pencil
+    ChevronDown, ChevronRight, Check, RefreshCw, Zap, Pencil, Search
 } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
 import { PieChart } from 'react-native-gifted-charts';
@@ -41,6 +42,16 @@ const COLOR_PRESETS = [
   '#14B8A6', '#6366F1', '#F59E0B', '#10B981', '#8B5CF6',
   '#06B6D4', '#E11D48', '#84CC16', '#F43F5E', '#0EA5E9',
 ];
+
+// Search covers the whole history, with every matching day open. A daily recurring
+// charge can match hundreds of days, so results are rendered a page at a time.
+const SEARCH_PAGE_DAYS = 30;
+
+const toggled = (set: Set<string>, key: string) => {
+    const next = new Set(set);
+    if (!next.delete(key)) next.add(key);
+    return next;
+};
 
 const CURRENCY_SYMBOLS: Record<string, string> = {
     USD: '$', GTQ: 'Q', CAD: 'CA$', BRL: 'R$', HNL: 'L',
@@ -74,6 +85,26 @@ export default function ExpensesScreen() {
     const loadedFromNetwork = useRef(false);
     // Day the recurring generator last ran; it only has new work once per day.
     const recurringCheckedOn = useRef<string | null>(null);
+
+    // Days start collapsed; while searching they start open, so matches are visible.
+    const [openDays, setOpenDays] = useState<Set<string>>(new Set());
+    const [search, setSearch] = useState('');
+    const [searchFocused, setSearchFocused] = useState(false);
+    const [closedInSearch, setClosedInSearch] = useState<Set<string>>(new Set());
+    const [searchDays, setSearchDays] = useState(SEARCH_PAGE_DAYS);
+    const searching = search.trim() !== '';
+
+    const changeSearch = (text: string) => {
+        setSearch(text);
+        setClosedInSearch(new Set());
+        setSearchDays(SEARCH_PAGE_DAYS);
+    };
+
+    const toggleDay = (date: string) => {
+        haptics.select();
+        if (searching) setClosedInSearch(cur => toggled(cur, date));
+        else setOpenDays(cur => toggled(cur, date));
+    };
 
     // Date slicer and chart state
     const [slicerRange, setSlicerRange] = useState<string>('This Week');
@@ -483,18 +514,26 @@ export default function ExpensesScreen() {
     // Group expenses by date. Scoped to the selected period like the chart above:
     // rendering every expense ever kept growing (recurring costs add a row a day)
     // until the whole screen crawled, and it disagreed with the chart total.
-    const { grouped, sortedDates } = useMemo(() => {
+    // A search ignores the period: looking for "uber" should find last month's too.
+    const { grouped, sortedDates, matchCount, matchTotal } = useMemo(() => {
         const grouped: Record<string, any[]> = {};
+        let matchCount = 0;
+        let matchTotal = 0;
         expenses
-            .filter(e => e.date >= rangeStart && e.date <= rangeEnd)
+            .filter(e => searching
+                ? matchesSearch(search, [e.description, e.category, categoryLabel(e.category)], Number(e.amount))
+                : e.date >= rangeStart && e.date <= rangeEnd)
             .filter(e => !selectedCategory || e.category === selectedCategory)
             .forEach(e => {
                 const d = e.date;
                 if (!grouped[d]) grouped[d] = [];
                 grouped[d].push(e);
+                matchCount += 1;
+                matchTotal += Number(e.amount);
             });
-        return { grouped, sortedDates: Object.keys(grouped).sort((a, b) => b.localeCompare(a)) };
-    }, [expenses, rangeStart, rangeEnd, selectedCategory]);
+        return { grouped, sortedDates: Object.keys(grouped).sort((a, b) => b.localeCompare(a)), matchCount, matchTotal };
+    }, [expenses, rangeStart, rangeEnd, selectedCategory, search, searching]);
+    const shownDates = searching ? sortedDates.slice(0, searchDays) : sortedDates;
 
     // Reusable category picker modal content
     const getCatColor = (cat: string) => CATEGORY_COLORS[cat] || customCategoryColors[cat] || '#6B7280';
@@ -599,6 +638,7 @@ export default function ExpensesScreen() {
         <View style={[styles.container, { backgroundColor: bgColor }]}>
             <ScrollView
                 contentContainerStyle={styles.scrollContent}
+                keyboardShouldPersistTaps="handled"
                 refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={primaryColor} colors={[primaryColor]} />}
             >
                 {/* Header */}
@@ -778,6 +818,36 @@ export default function ExpensesScreen() {
                 {/* ====== Expense List ====== */}
                 <View style={styles.section}>
                     <Text style={[styles.sectionTitle, { color: secondaryText }]}>{t('expenses.recentTitle')}</Text>
+                    <View style={[styles.searchBar, { backgroundColor: inputBg, borderColor: searchFocused ? primaryColor : borderColor }]}>
+                        <Search color={secondaryText} size={18} />
+                        <TextInput
+                            style={[styles.searchInput, { color: textColor }]}
+                            placeholder={t('expenses.searchPlaceholder')}
+                            placeholderTextColor={secondaryText}
+                            accessibilityLabel={t('expenses.searchPlaceholder')}
+                            value={search}
+                            onChangeText={changeSearch}
+                            onFocus={() => setSearchFocused(true)}
+                            onBlur={() => setSearchFocused(false)}
+                            autoCorrect={false}
+                            returnKeyType="search"
+                        />
+                        {search !== '' && (
+                            <TouchableOpacity
+                                hitSlop={12}
+                                onPress={() => changeSearch('')}
+                                accessibilityRole="button"
+                                accessibilityLabel={t('expenses.clearSearch')}
+                            >
+                                <X color={secondaryText} size={18} />
+                            </TouchableOpacity>
+                        )}
+                    </View>
+                    {searching && matchCount > 0 && (
+                        <Text style={[styles.searchSummary, { color: secondaryText }]}>
+                            {t('expenses.searchResults', { count: matchCount, total: formatCurrency(matchTotal) })}
+                        </Text>
+                    )}
                     {loading ? (
                         <View style={{ paddingHorizontal: 20, marginTop: 8 }}>
                             <SkeletonRows color={isDark ? '#2A2A2A' : '#E5E7EB'} rowColor={cardBg} />
@@ -785,45 +855,74 @@ export default function ExpensesScreen() {
                     ) : sortedDates.length === 0 ? (
                         <View style={[styles.emptyState, { backgroundColor: cardBg }]}>
                             <Text style={[styles.emptyText, { color: secondaryText }]}>
-                                {expenses.length === 0 ? t('expenses.emptyExpenses') : t('expenses.noDataPeriod')}
+                                {expenses.length === 0 ? t('expenses.emptyExpenses')
+                                    : searching ? t('expenses.noSearchResults', { query: search.trim() })
+                                    : t('expenses.noDataPeriod')}
                             </Text>
                         </View>
                     ) : (
-                        sortedDates.map(date => (
-                            <View key={date}>
-                                <View style={styles.dateRow}>
-                                    <Text style={[styles.dateLabel, { color: secondaryText }]}>{formatDay(date)}</Text>
-                                    <Text style={[styles.dateLabel, { color: secondaryText }]}>
-                                        {formatCurrency(grouped[date].reduce((sum, e) => sum + Number(e.amount), 0))}
-                                    </Text>
-                                </View>
-                                {grouped[date].map((expense) => (
-                                    <TouchableOpacity
-                                        key={expense.id}
-                                        style={[styles.expenseItem, { backgroundColor: cardBg }]}
-                                        onPress={() => { haptics.tap(); handleExpenseLongPress(expense); }}
-                                        onLongPress={() => handleExpenseLongPress(expense)}
-                                        activeOpacity={0.7}
-                                    >
-                                        <View style={[styles.iconBox, { backgroundColor: getCatColor(expense.category) + (isDark ? '33' : '1F') }]}>
-                                            {getCategoryIcon(expense.category, getCatColor(expense.category))}
-                                        </View>
-                                        <View style={styles.expenseInfo}>
-                                            <Text style={[styles.expenseTitle, { color: textColor }]} numberOfLines={1}>
-                                                {expense.description}
+                        <>
+                            {shownDates.map(date => {
+                                const isOpen = searching ? !closedInSearch.has(date) : openDays.has(date);
+                                const Chevron = isOpen ? ChevronDown : ChevronRight;
+                                return (
+                                    <View key={date}>
+                                        <TouchableOpacity
+                                            style={[styles.dayRow, { backgroundColor: cardBg }]}
+                                            onPress={() => toggleDay(date)}
+                                            activeOpacity={0.7}
+                                            accessibilityRole="button"
+                                            aria-expanded={isOpen}
+                                        >
+                                            <Chevron color={secondaryText} size={20} />
+                                            <View style={styles.expenseInfo}>
+                                                <Text style={[styles.expenseTitle, { color: textColor }]}>{formatDay(date)}</Text>
+                                                <Text style={[styles.expenseCategory, { color: secondaryText }]}>
+                                                    {t('expenses.dayCount', { count: grouped[date].length })}
+                                                </Text>
+                                            </View>
+                                            <Text style={[styles.expenseAmount, { color: textColor }]}>
+                                                {formatCurrency(grouped[date].reduce((sum, e) => sum + Number(e.amount), 0))}
                                             </Text>
-                                            <Text style={[styles.expenseCategory, { color: secondaryText }]}>
-                                                {categoryLabel(expense.category)}
-                                                {expense.recurring_expense_id ? ` · ${t('expenses.monthlyLabel')}` : ''}
-                                            </Text>
-                                        </View>
-                                        <Text style={[styles.expenseAmount, { color: textColor }]}>
-                                            -{formatCurrency(Number(expense.amount))}
-                                        </Text>
-                                    </TouchableOpacity>
-                                ))}
-                            </View>
-                        ))
+                                        </TouchableOpacity>
+                                        {isOpen && grouped[date].map((expense) => (
+                                            <TouchableOpacity
+                                                key={expense.id}
+                                                style={[styles.expenseItem, { backgroundColor: cardBg }]}
+                                                onPress={() => { haptics.tap(); handleExpenseLongPress(expense); }}
+                                                onLongPress={() => handleExpenseLongPress(expense)}
+                                                activeOpacity={0.7}
+                                            >
+                                                <View style={[styles.iconBox, { backgroundColor: getCatColor(expense.category) + (isDark ? '33' : '1F') }]}>
+                                                    {getCategoryIcon(expense.category, getCatColor(expense.category))}
+                                                </View>
+                                                <View style={styles.expenseInfo}>
+                                                    <Text style={[styles.expenseTitle, { color: textColor }]} numberOfLines={1}>
+                                                        {expense.description}
+                                                    </Text>
+                                                    <Text style={[styles.expenseCategory, { color: secondaryText }]}>
+                                                        {categoryLabel(expense.category)}
+                                                        {expense.recurring_expense_id ? ` · ${t('expenses.monthlyLabel')}` : ''}
+                                                    </Text>
+                                                </View>
+                                                <Text style={[styles.expenseAmount, { color: textColor }]}>
+                                                    -{formatCurrency(Number(expense.amount))}
+                                                </Text>
+                                            </TouchableOpacity>
+                                        ))}
+                                    </View>
+                                );
+                            })}
+                            {shownDates.length < sortedDates.length && (
+                                <TouchableOpacity
+                                    style={styles.showMore}
+                                    onPress={() => setSearchDays(n => n + SEARCH_PAGE_DAYS)}
+                                    accessibilityRole="button"
+                                >
+                                    <Text style={[styles.filterText, { color: primaryColor }]}>{t('expenses.showMore')}</Text>
+                                </TouchableOpacity>
+                            )}
+                        </>
                     )}
                 </View>
             </ScrollView>
@@ -1078,11 +1177,22 @@ const styles = StyleSheet.create({
     },
     filterText: { fontSize: 14, fontWeight: '600' },
 
-    dateRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 16, marginBottom: 8, paddingHorizontal: 20 },
-    dateLabel: { fontSize: 13, fontWeight: '600', letterSpacing: 0.5 },
+    searchBar: {
+        flexDirection: 'row', alignItems: 'center', gap: 10, height: 48,
+        borderRadius: 14, borderWidth: 1, paddingHorizontal: 14, marginBottom: 12,
+    },
+    // The bar's border shows focus, so the browser's own outline is dropped.
+    searchInput: { flex: 1, minWidth: 0, fontSize: 16, height: '100%', outlineWidth: 0 },
+    searchSummary: { fontSize: 13, fontWeight: '600', marginBottom: 10 },
+    showMore: { height: 48, justifyContent: 'center', alignItems: 'center' },
+    dayRow: {
+        flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: 16, marginBottom: 8,
+        shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.03, shadowRadius: 4, elevation: 1,
+    },
     expenseItem: {
         flexDirection: 'row', alignItems: 'center', padding: 14, borderRadius: 16,
-        marginBottom: 8, marginHorizontal: 20,
+        marginBottom: 8, marginLeft: 20,
         shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
         shadowOpacity: 0.03, shadowRadius: 4, elevation: 1,
     },
