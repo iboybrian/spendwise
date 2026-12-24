@@ -67,8 +67,9 @@ const resources = {
                 searchResults_one: '{{count}} result · {{total}}',
                 searchResults_other: '{{count}} results · {{total}}',
                 noSearchResults: 'Nothing found for "{{query}}".',
-                dayCount_one: '{{count}} expense',
-                dayCount_other: '{{count}} expenses',
+                recurringGroup: 'Recurring',
+                expenseCount_one: '{{count}} expense',
+                expenseCount_other: '{{count}} expenses',
                 showMore: 'Show more days',
             },
             summary: {
@@ -254,8 +255,9 @@ const resources = {
                 searchResults_one: '{{count}} resultado · {{total}}',
                 searchResults_other: '{{count}} resultados · {{total}}',
                 noSearchResults: 'No hay resultados para "{{query}}".',
-                dayCount_one: '{{count}} gasto',
-                dayCount_other: '{{count}} gastos',
+                recurringGroup: 'Recurrentes',
+                expenseCount_one: '{{count}} gasto',
+                expenseCount_other: '{{count}} gastos',
                 showMore: 'Ver más días',
             },
             summary: {
