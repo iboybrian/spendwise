@@ -47,6 +47,8 @@ const COLOR_PRESETS = [
 // charge can match hundreds of days, so results are rendered a page at a time.
 const SEARCH_PAGE_DAYS = 30;
 
+const sumAmounts = (rows: any[]) => rows.reduce((sum, e) => sum + Number(e.amount), 0);
+
 const toggled = (set: Set<string>, key: string) => {
     const next = new Set(set);
     if (!next.delete(key)) next.add(key);
@@ -86,7 +88,8 @@ export default function ExpensesScreen() {
     // Day the recurring generator last ran; it only has new work once per day.
     const recurringCheckedOn = useRef<string | null>(null);
 
-    // Days start collapsed; while searching they start open, so matches are visible.
+    // Days whose recurring charges are expanded. They start collapsed; while
+    // searching they start open, so matches are visible.
     const [openDays, setOpenDays] = useState<Set<string>>(new Set());
     const [search, setSearch] = useState('');
     const [searchFocused, setSearchFocused] = useState(false);
@@ -100,7 +103,7 @@ export default function ExpensesScreen() {
         setSearchDays(SEARCH_PAGE_DAYS);
     };
 
-    const toggleDay = (date: string) => {
+    const toggleRecurring = (date: string) => {
         haptics.select();
         if (searching) setClosedInSearch(cur => toggled(cur, date));
         else setOpenDays(cur => toggled(cur, date));
@@ -634,6 +637,32 @@ export default function ExpensesScreen() {
         );
     };
 
+    const renderExpense = (expense: any, nested = false) => (
+        <TouchableOpacity
+            key={expense.id}
+            style={[styles.expenseItem, { backgroundColor: cardBg }, nested && styles.nestedItem]}
+            onPress={() => { haptics.tap(); handleExpenseLongPress(expense); }}
+            onLongPress={() => handleExpenseLongPress(expense)}
+            activeOpacity={0.7}
+        >
+            <View style={[styles.iconBox, { backgroundColor: getCatColor(expense.category) + (isDark ? '33' : '1F') }]}>
+                {getCategoryIcon(expense.category, getCatColor(expense.category))}
+            </View>
+            <View style={styles.expenseInfo}>
+                <Text style={[styles.expenseTitle, { color: textColor }]} numberOfLines={1}>
+                    {expense.description}
+                </Text>
+                <Text style={[styles.expenseCategory, { color: secondaryText }]}>
+                    {categoryLabel(expense.category)}
+                    {expense.recurring_expense_id ? ` · ${t('expenses.monthlyLabel')}` : ''}
+                </Text>
+            </View>
+            <Text style={[styles.expenseAmount, { color: textColor }]}>
+                -{formatCurrency(Number(expense.amount))}
+            </Text>
+        </TouchableOpacity>
+    );
+
     return (
         <View style={[styles.container, { backgroundColor: bgColor }]}>
             <ScrollView
@@ -863,53 +892,40 @@ export default function ExpensesScreen() {
                     ) : (
                         <>
                             {shownDates.map(date => {
+                                const recurring = grouped[date].filter(e => e.recurring_expense_id);
                                 const isOpen = searching ? !closedInSearch.has(date) : openDays.has(date);
                                 const Chevron = isOpen ? ChevronDown : ChevronRight;
                                 return (
                                     <View key={date}>
-                                        <TouchableOpacity
-                                            style={[styles.dayRow, { backgroundColor: cardBg }]}
-                                            onPress={() => toggleDay(date)}
-                                            activeOpacity={0.7}
-                                            accessibilityRole="button"
-                                            aria-expanded={isOpen}
-                                        >
-                                            <Chevron color={secondaryText} size={20} />
-                                            <View style={styles.expenseInfo}>
-                                                <Text style={[styles.expenseTitle, { color: textColor }]}>{formatDay(date)}</Text>
-                                                <Text style={[styles.expenseCategory, { color: secondaryText }]}>
-                                                    {t('expenses.dayCount', { count: grouped[date].length })}
-                                                </Text>
-                                            </View>
-                                            <Text style={[styles.expenseAmount, { color: textColor }]}>
-                                                {formatCurrency(grouped[date].reduce((sum, e) => sum + Number(e.amount), 0))}
-                                            </Text>
-                                        </TouchableOpacity>
-                                        {isOpen && grouped[date].map((expense) => (
+                                        <View style={styles.dateRow}>
+                                            <Text style={[styles.dateLabel, { color: secondaryText }]}>{formatDay(date)}</Text>
+                                            <Text style={[styles.dateLabel, { color: secondaryText }]}>{formatCurrency(sumAmounts(grouped[date]))}</Text>
+                                        </View>
+                                        {grouped[date].filter(e => !e.recurring_expense_id).map(e => renderExpense(e))}
+                                        {recurring.length > 0 && (
                                             <TouchableOpacity
-                                                key={expense.id}
                                                 style={[styles.expenseItem, { backgroundColor: cardBg }]}
-                                                onPress={() => { haptics.tap(); handleExpenseLongPress(expense); }}
-                                                onLongPress={() => handleExpenseLongPress(expense)}
+                                                onPress={() => toggleRecurring(date)}
                                                 activeOpacity={0.7}
+                                                accessibilityRole="button"
+                                                aria-expanded={isOpen}
                                             >
-                                                <View style={[styles.iconBox, { backgroundColor: getCatColor(expense.category) + (isDark ? '33' : '1F') }]}>
-                                                    {getCategoryIcon(expense.category, getCatColor(expense.category))}
+                                                <View style={[styles.iconBox, { backgroundColor: primaryColor + (isDark ? '33' : '1F') }]}>
+                                                    <RefreshCw color={isDark ? '#818CF8' : primaryColor} size={20} />
                                                 </View>
                                                 <View style={styles.expenseInfo}>
-                                                    <Text style={[styles.expenseTitle, { color: textColor }]} numberOfLines={1}>
-                                                        {expense.description}
-                                                    </Text>
+                                                    <Text style={[styles.expenseTitle, { color: textColor }]}>{t('expenses.recurringGroup')}</Text>
                                                     <Text style={[styles.expenseCategory, { color: secondaryText }]}>
-                                                        {categoryLabel(expense.category)}
-                                                        {expense.recurring_expense_id ? ` · ${t('expenses.monthlyLabel')}` : ''}
+                                                        {t('expenses.expenseCount', { count: recurring.length })}
                                                     </Text>
                                                 </View>
-                                                <Text style={[styles.expenseAmount, { color: textColor }]}>
-                                                    -{formatCurrency(Number(expense.amount))}
+                                                <Text style={[styles.expenseAmount, { color: textColor, marginRight: 6 }]}>
+                                                    -{formatCurrency(sumAmounts(recurring))}
                                                 </Text>
+                                                <Chevron color={secondaryText} size={20} />
                                             </TouchableOpacity>
-                                        ))}
+                                        )}
+                                        {isOpen && recurring.map(e => renderExpense(e, true))}
                                     </View>
                                 );
                             })}
@@ -1182,20 +1198,18 @@ const styles = StyleSheet.create({
         borderRadius: 14, borderWidth: 1, paddingHorizontal: 14, marginBottom: 12,
     },
     // The bar's border shows focus, so the browser's own outline is dropped.
-    searchInput: { flex: 1, minWidth: 0, fontSize: 16, height: '100%', outlineWidth: 0 },
+    searchInput: { flex: 1, minWidth: 0, fontSize: 16, height: '100%', ...(Platform.OS === 'web' && { outlineStyle: 'none' as any }) },
     searchSummary: { fontSize: 13, fontWeight: '600', marginBottom: 10 },
     showMore: { height: 48, justifyContent: 'center', alignItems: 'center' },
-    dayRow: {
-        flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: 16, marginBottom: 8,
-        shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.03, shadowRadius: 4, elevation: 1,
-    },
+    dateRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 12, marginBottom: 8 },
+    dateLabel: { fontSize: 13, fontWeight: '600', letterSpacing: 0.5 },
     expenseItem: {
         flexDirection: 'row', alignItems: 'center', padding: 14, borderRadius: 16,
-        marginBottom: 8, marginLeft: 20,
+        marginBottom: 8,
         shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
         shadowOpacity: 0.03, shadowRadius: 4, elevation: 1,
     },
+    nestedItem: { marginLeft: 20 },
     iconBox: { width: 42, height: 42, borderRadius: 14, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
     expenseInfo: { flex: 1 },
     expenseTitle: { fontSize: 15, fontWeight: '600', marginBottom: 2 },
