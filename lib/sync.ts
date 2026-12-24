@@ -48,6 +48,19 @@ export async function syncPendingChanges(): Promise<{ synced: number; failed: nu
             }
             break
           }
+          case 'incomes': {
+            if (change.operation === 'INSERT') {
+              const { error } = await supabase.from('incomes').insert(data)
+              if (!error) success = true
+            } else if (change.operation === 'UPDATE') {
+              const { error } = await supabase.from('incomes').update(data).eq('id', change.record_id)
+              if (!error) success = true
+            } else if (change.operation === 'DELETE') {
+              const { error } = await supabase.from('incomes').delete().eq('id', change.record_id)
+              if (!error) success = true
+            }
+            break
+          }
           case 'profile': {
             if (change.operation === 'UPDATE') {
               const { error } = await supabase.from('users').update(data).eq('id', change.record_id)

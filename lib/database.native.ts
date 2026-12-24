@@ -37,6 +37,18 @@ async function openAndMigrate(): Promise<SQLiteDatabase> {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
+    CREATE TABLE IF NOT EXISTS incomes (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      amount REAL NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      category TEXT NOT NULL DEFAULT 'Other',
+      date TEXT NOT NULL,
+      is_recurring INTEGER NOT NULL DEFAULT 0,
+      end_date TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
     CREATE TABLE IF NOT EXISTS profile (
       id TEXT PRIMARY KEY,
       email TEXT,
@@ -149,6 +161,42 @@ export async function deactivateLocalRecurringExpense(id: string): Promise<void>
   await (await getDatabase()).runAsync(
     'UPDATE recurring_expenses SET is_active = 0 WHERE id = ?', [id]
   )
+}
+
+// ─── Incomes ───────────────────────────────────────────
+
+export async function getLocalIncomes(userId: string): Promise<any[]> {
+  return (await getDatabase()).getAllAsync(
+    'SELECT * FROM incomes WHERE user_id = ? ORDER BY date DESC', [userId]
+  )
+}
+
+export async function saveLocalIncomes(incomes: any[]): Promise<void> {
+  if (incomes.length === 0) return
+  const db = await getDatabase()
+  await db.withTransactionAsync(async () => {
+    for (const i of incomes) {
+      await db.runAsync(
+        `INSERT OR REPLACE INTO incomes (id, user_id, amount, description, category, date, is_recurring, end_date, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, datetime('now')))`,
+        [i.id, i.user_id, i.amount, i.description ?? '', i.category, i.date,
+         i.is_recurring ? 1 : 0, i.end_date ?? null, i.created_at ?? null]
+      )
+    }
+  })
+}
+
+export async function updateLocalIncome(id: string, changes: any): Promise<void> {
+  const cols = ['amount', 'description', 'category', 'end_date'].filter(c => changes[c] !== undefined)
+  if (cols.length === 0) return
+  await (await getDatabase()).runAsync(
+    `UPDATE incomes SET ${cols.map(c => `${c} = ?`).join(', ')} WHERE id = ?`,
+    [...cols.map(c => changes[c]), id]
+  )
+}
+
+export async function deleteLocalIncome(id: string): Promise<void> {
+  await (await getDatabase()).runAsync('DELETE FROM incomes WHERE id = ?', [id])
 }
 
 // ─── Profile ───────────────────────────────────────────
