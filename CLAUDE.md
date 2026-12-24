@@ -60,6 +60,10 @@ This is separate from `weekly_budget`, which only limits spending. `users.salary
 
 `fetchExpenses` pages through all rows because PostgREST silently caps a response at 1000.
 
+### Starting offline
+
+An expired token can't refresh without a connection, and `supabase.auth.getSession()` then says there is no session even though it is still stored. [app/_layout.tsx](app/_layout.tsx) falls back to `getStoredSession()` ([lib/supabase.ts](lib/supabase.ts)) so the user stays in with the local data; a refresh the server rejects deletes the stored session and still ends at login. `getLocalProfile(userId)` must keep checking the id: local data survives a logout, so another account on the same device would otherwise see it.
+
 ### Routing & auth flow
 
 [app/_layout.tsx](app/_layout.tsx) is the root: initializes the local DB, starts the connectivity listener, subscribes to Supabase auth state, handles deep links (Supabase email-confirmation tokens arrive as `#access_token=...` hash fragments), and enforces the navigation guard:

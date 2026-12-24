@@ -246,7 +246,7 @@ export async function fetchProfile(userId: string): Promise<any | null> {
   // onboarding_completed: false, which bounces an onboarded user into the
   // budget wizard again. Trust local until the queue drains.
   if ((await getPendingChanges()).some(c => c.table_name === 'profile')) {
-    const local = await getLocalProfile()
+    const local = await getLocalProfile(userId)
     if (local) return local
   }
 
@@ -267,7 +267,7 @@ export async function fetchProfile(userId: string): Promise<any | null> {
     }
   }
 
-  return getLocalProfile()
+  return getLocalProfile(userId)
 }
 
 export async function updateProfileField(id: string, field: string, value: any): Promise<void> {

@@ -17,11 +17,6 @@ async function saveAll(key: string, data: any[]): Promise<void> {
   await AsyncStorage.setItem(key, JSON.stringify(data))
 }
 
-async function getOne<T>(key: string): Promise<T | null> {
-  const all = await getAll<any>(key)
-  return all[0] ?? null
-}
-
 export async function initDatabase(): Promise<void> {
   // AsyncStorage is always ready
 }
@@ -114,8 +109,12 @@ export async function deleteLocalIncome(id: string): Promise<void> {
   await saveAll(KEYS.incomes, all.filter(i => i.id !== id))
 }
 
-export async function getLocalProfile(): Promise<any | null> {
-  return getOne(KEYS.profile)
+// Stored as a single object, not a list like the other keys. The id check keeps
+// one account's profile from showing under another on a shared browser.
+export async function getLocalProfile(userId: string): Promise<any | null> {
+  const raw = await AsyncStorage.getItem(KEYS.profile)
+  const profile = raw ? JSON.parse(raw) : null
+  return profile?.id === userId ? profile : null
 }
 
 export async function saveLocalProfile(profile: any): Promise<void> {
@@ -123,7 +122,7 @@ export async function saveLocalProfile(profile: any): Promise<void> {
 }
 
 export async function updateLocalProfileField(id: string, field: string, value: any): Promise<void> {
-  const profile = await getOne<any>(KEYS.profile)
+  const profile = await getLocalProfile(id)
   if (profile) {
     profile[field] = value
     await saveLocalProfile(profile)

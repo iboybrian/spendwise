@@ -201,8 +201,8 @@ export async function deleteLocalIncome(id: string): Promise<void> {
 
 // ─── Profile ───────────────────────────────────────────
 
-export async function getLocalProfile(): Promise<any | null> {
-  return (await getDatabase()).getFirstAsync('SELECT * FROM profile LIMIT 1')
+export async function getLocalProfile(userId: string): Promise<any | null> {
+  return (await getDatabase()).getFirstAsync('SELECT * FROM profile WHERE id = ?', [userId])
 }
 
 export async function saveLocalProfile(profile: any): Promise<void> {

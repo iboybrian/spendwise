@@ -7,12 +7,12 @@ import { useFonts } from 'expo-font';
 import { Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import * as Linking from 'expo-linking';
-import { supabase } from '@/lib/supabase';
+import { getStoredSession, supabase } from '@/lib/supabase';
 import { useStore } from '@/store/useStore';
 import { useTheme } from '@/lib/theme';
 import { initDatabase } from '@/lib/database';
 import { fetchProfile as loadProfile } from '@/lib/data';
-import { startConnectivityListener, stopConnectivityListener } from '@/lib/connectivity';
+import { checkIsOnline, startConnectivityListener, stopConnectivityListener } from '@/lib/connectivity';
 import { syncPendingChanges } from '@/lib/sync';
 import { ConnectionBanner } from '@/components/connection-banner';
 import '@/lib/i18n';
@@ -68,24 +68,36 @@ export default function RootLayout() {
     // Start connectivity listener
     startConnectivityListener();
 
-    // Initial session load
-    supabase.auth.getSession().then(({ data: { session } }) => {
+    // Offline, open right away with what is on the device.
+    (async () => {
+      if (await checkIsOnline()) return;
+      const stored = await getStoredSession();
+      if (!stored) return;
+      setSession(stored);
+      fetchProfile(stored.user.id);
+    })();
+
+    // Initial session load. It can also reject: during a long refresh, another
+    // caller may take supabase-js's lock away from it.
+    supabase.auth.getSession().catch(() => ({ data: { session: null } })).then(async ({ data }) => {
+      const session = data.session ?? await getStoredSession();
       setSession(session);
-      if (session) {
-        fetchProfile(session.user.id);
+      if (session) fetchProfile(session.user.id);
+      if (data.session) {
         // Drain whatever a previous session left queued. The subscription below
         // only fires on an offline→online edge, so a queue built up offline and
         // then reopened while online would otherwise never replay — leaving the
         // server row stale (e.g. onboarding_completed still false).
         syncPendingChanges().catch(e => console.warn('Startup sync error:', e));
-      } else {
+      } else if (!session) {
         setInitialized(true);
       }
     });
 
     // Listen for auth state changes
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (_event, session) => {
+      async (event, current) => {
+        const session = current ?? (event === 'INITIAL_SESSION' ? await getStoredSession() : null);
         setSession(session);
         if (session) {
           fetchProfile(session.user.id);
