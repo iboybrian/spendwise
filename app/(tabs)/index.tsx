@@ -27,6 +27,8 @@ import { useTranslation } from 'react-i18next';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Field } from '@/components/field';
+import { HeroCard } from '@/components/hero-card';
 import { FONT, HERO, RADIUS, cardShadow, useTheme } from '@/lib/theme';
 import { MotiView } from 'moti';
 import Animated, {
@@ -178,7 +180,7 @@ export default function HomeScreen() {
       return (
       <>
           <TouchableOpacity
-              style={[styles.modalInput, styles.categoryDropdown, { backgroundColor: inputBgColor, borderColor }]}
+              style={[styles.modalInput, styles.categoryDropdown, { backgroundColor: inputBgColor, borderColor: c.inputBorder }]}
               onPress={() => setShow(!show)}
           >
               <View style={styles.categoryDropdownRow}>
@@ -475,12 +477,8 @@ export default function HomeScreen() {
           from={{ opacity: 0, translateY: 20 }}
           animate={{ opacity: 1, translateY: 0 }}
           transition={timing(250, 50)}
-          style={styles.heroShadow}
         >
-          <View style={[styles.hero, { backgroundColor: c.hero }]}>
-            {/* Kept to the corner: white text doesn't read on the light circle. */}
-            <View style={[styles.circle, styles.circleBig]} />
-            <View style={[styles.circle, styles.circleSmall]} />
+          <HeroCard>
             <Text style={styles.heroTitle}>{t('home.weeklyBudget')}</Text>
             <View style={styles.budgetRow}>
               <Text
@@ -550,7 +548,7 @@ export default function HomeScreen() {
                 ))}
               </View>
             )}
-          </View>
+          </HeroCard>
         </MotiView>
 
         {/* ─── Today's Spent (animated) ─── */}
@@ -618,7 +616,7 @@ export default function HomeScreen() {
           </View>
 
           {loading ? (
-            <SkeletonRows color={c.skeleton} rowColor={cardBg} />
+            <SkeletonRows color={c.skeleton} />
           ) : expenses.length === 0 ? (
             <MotiView
               from={{ opacity: 0 }}
@@ -721,36 +719,26 @@ export default function HomeScreen() {
 
               {/* Amount */}
               <Text style={[styles.fieldLabel, { color: secondaryText }]}>{t('common.amount')}</Text>
-              <View style={[styles.modalInput, { backgroundColor: inputBgColor, borderColor }]}>
-                <Text style={[styles.currencyPrefix, { color: secondaryText }]}>
-                  {CURRENCY_SYMBOLS[profile?.currency || 'USD'] || '$'}
-                </Text>
-                <TextInput
-                  style={[styles.modalTextInput, { color: textColor }]}
-                  placeholder="0.00"
-                  placeholderTextColor={secondaryText}
-                  value={quickAmount}
-                  onChangeText={(text) => {
-                    const filtered = text.replace(/[^0-9.]/g, '');
-                    if (filtered.split('.').length <= 2) setQuickAmount(filtered);
-                  }}
-                  keyboardType="decimal-pad"
-                  autoFocus={!quickAmount}
-                />
-              </View>
+              <Field
+                left={<Text style={[styles.currencyPrefix, { color: secondaryText }]}>{CURRENCY_SYMBOLS[profile?.currency || 'USD'] || '$'}</Text>}
+                placeholder="0.00"
+                value={quickAmount}
+                onChangeText={(text) => {
+                  const filtered = text.replace(/[^0-9.]/g, '');
+                  if (filtered.split('.').length <= 2) setQuickAmount(filtered);
+                }}
+                keyboardType="decimal-pad"
+                autoFocus={!quickAmount}
+              />
 
               {/* Description */}
               <Text style={[styles.fieldLabel, { color: secondaryText }]}>{t('common.description')}</Text>
-              <View style={[styles.modalInput, { backgroundColor: inputBgColor, borderColor }]}>
-                <TextInput
-                  style={[styles.modalTextInput, { color: textColor }]}
-                  placeholder="e.g. Coffee"
-                  placeholderTextColor={secondaryText}
-                  value={quickDescription}
-                  onChangeText={setQuickDescription}
-                  onBlur={handleDescriptionBlur}
-                />
-              </View>
+              <Field
+                placeholder="e.g. Coffee"
+                value={quickDescription}
+                onChangeText={setQuickDescription}
+                onBlur={handleDescriptionBlur}
+              />
 
               {/* Category Dropdown */}
               <Text style={[styles.fieldLabel, { color: secondaryText }]}>{t('common.category')}</Text>
@@ -791,11 +779,6 @@ const styles = StyleSheet.create({
   sheet: { flex: 1, borderTopLeftRadius: RADIUS.sheet, borderTopRightRadius: RADIUS.sheet, overflow: 'hidden' },
   scrollContent: { padding: 24, paddingBottom: 170 },
 
-  heroShadow: { ...cardShadow, shadowOpacity: 0.25, borderRadius: RADIUS.card, marginBottom: 16 },
-  hero: { padding: 20, borderRadius: RADIUS.card, overflow: 'hidden' },
-  circle: { position: 'absolute', borderRadius: 999 },
-  circleBig: { width: 150, height: 150, top: -88, right: -50, backgroundColor: HERO.circle },
-  circleSmall: { width: 94, height: 94, top: -50, right: -34, backgroundColor: HERO.circleLight },
   heroTitle: { fontFamily: FONT.medium, fontSize: 14, lineHeight: 20, color: HERO.muted },
   budgetRow: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 8, marginTop: 20, marginBottom: 12 },
   budgetAmount: { fontFamily: FONT.semibold, fontSize: 30, lineHeight: 40, color: HERO.text, flexShrink: 1, minWidth: 0 },
@@ -860,11 +843,7 @@ const styles = StyleSheet.create({
   modalSubtitle: { fontFamily: FONT.regular, fontSize: 14, lineHeight: 20, marginBottom: 12 },
   fieldLabel: { fontFamily: FONT.medium, fontSize: 13, lineHeight: 18, marginBottom: 6, marginTop: 12 },
   modalInput: { flexDirection: 'row', alignItems: 'center', height: 52, borderRadius: RADIUS.card, borderWidth: 1, paddingHorizontal: 16 },
-  currencyPrefix: { fontFamily: FONT.semibold, fontSize: 17, marginRight: 8 },
-  modalTextInput: {
-    flex: 1, minWidth: 0, fontFamily: FONT.regular, fontSize: 16, height: '100%',
-    ...(Platform.OS === 'web' && ({ outlineStyle: 'none' } as any)),
-  },
+  currencyPrefix: { fontFamily: FONT.semibold, fontSize: 17 },
   categoryDropdown: { justifyContent: 'space-between' },
   categoryDropdownRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   categoryDropdownText: { fontFamily: FONT.medium, fontSize: 15 },

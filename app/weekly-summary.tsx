@@ -3,12 +3,14 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator
 import { useRouter } from 'expo-router';
 import { supabase } from '@/lib/supabase';
 import { useStore } from '@/store/useStore';
-import { useColorScheme } from '@/hooks/use-color-scheme';
+import { Screen } from '@/components/screen';
+import { Spot } from '@/components/spot';
+import { FONT, RADIUS, cardShadow, useTheme } from '@/lib/theme';
 import { checkIsOnline } from '@/lib/connectivity';
 import { toLocalDateStr, startOfWeek } from '@/lib/dates';
 import { formatMoney, formatDay } from '@/lib/format';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Sparkles, TrendingUp, TrendingDown, Clock } from 'lucide-react-native';
+import { Sparkles, TrendingUp, TrendingDown, Clock } from 'lucide-react-native';
 
 type Week = 'this' | 'last';
 
@@ -29,7 +31,7 @@ const showAlert = (title: string, message: string) => {
 
 export default function WeeklySummaryScreen() {
     const { profile } = useStore();
-    const colorScheme = useColorScheme();
+    const c = useTheme();
     const router = useRouter();
 
     const { t } = useTranslation();
@@ -39,14 +41,6 @@ export default function WeeklySummaryScreen() {
     const [loading, setLoading] = useState(true);
     const [generating, setGenerating] = useState<Week | null>(null);
     const report = reports[week];
-
-    const isDark = colorScheme === 'dark';
-    const bgColor = isDark ? '#121212' : '#F9FAFB';
-    const cardBg = isDark ? '#1E1E1E' : '#FFFFFF';
-    const textColor = isDark ? '#FFFFFF' : '#111827';
-    const secondaryText = isDark ? '#9CA3AF' : '#6B7280';
-    const primaryColor = '#4F46E5';
-    const borderColor = isDark ? '#333333' : '#E0E0E0';
 
     const userId = profile?.id;
     useEffect(() => {
@@ -112,7 +106,7 @@ export default function WeeklySummaryScreen() {
 
     const generateButton = (
         <TouchableOpacity
-            style={[styles.button, styles.generateButton, { backgroundColor: primaryColor, opacity: generating ? 0.6 : 1 }]}
+            style={[styles.button, styles.generateButton, { backgroundColor: c.primary, opacity: generating ? 0.6 : 1 }]}
             onPress={generate}
             disabled={generating !== null}
             accessibilityRole="button"
@@ -125,26 +119,19 @@ export default function WeeklySummaryScreen() {
     );
 
     return (
-        <View style={[styles.container, { backgroundColor: bgColor }]}>
-            <View style={[styles.header, { backgroundColor: cardBg, borderBottomColor: borderColor }]}>
-                <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
-                    <ArrowLeft color={textColor} size={24} />
-                </TouchableOpacity>
-                <Text style={[styles.headerTitle, { color: textColor }]}>{t('summary.title')}</Text>
-                <View style={{ width: 40 }} />
-            </View>
+        <Screen title={t('summary.title')} onBack={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}>
 
             <ScrollView contentContainerStyle={styles.scrollContent}>
-                <View style={[styles.weekTabs, { backgroundColor: isDark ? '#1E1E1E' : '#E5E7EB' }]}>
+                <View style={[styles.weekTabs, { backgroundColor: c.soft }]}>
                     {(['this', 'last'] as const).map(w => (
                         <TouchableOpacity
                             key={w}
-                            style={[styles.weekTab, week === w && { backgroundColor: primaryColor }]}
+                            style={[styles.weekTab, week === w && { backgroundColor: c.primary }]}
                             onPress={() => setWeek(w)}
                             accessibilityRole="tab"
                             aria-selected={week === w}
                         >
-                            <Text style={[styles.weekTabText, { color: week === w ? '#FFF' : secondaryText }]}>
+                            <Text style={[styles.weekTabText, { color: week === w ? '#FFF' : c.muted }]}>
                                 {t(w === 'this' ? 'summary.thisWeek' : 'summary.lastWeek')}
                             </Text>
                         </TouchableOpacity>
@@ -153,63 +140,61 @@ export default function WeeklySummaryScreen() {
 
                 {loading || generating === week ? (
                     <View style={styles.centerBox}>
-                        <ActivityIndicator size="large" color={primaryColor} />
-                        <Text style={[styles.loadingText, { color: secondaryText }]}>
+                        <ActivityIndicator size="large" color={c.accent} />
+                        <Text style={[styles.loadingText, { color: c.muted }]}>
                             {generating === week ? t('summary.generating') : ''}
                         </Text>
                     </View>
                 ) : !report ? (
                     <View style={styles.emptyState}>
-                        <View style={[styles.iconBoxLg, { backgroundColor: '#E0E7FF' }]}>
-                            <Clock color={primaryColor} size={48} />
-                        </View>
-                        <Text style={[styles.emptyTitle, { color: textColor }]}>
+                        <Spot><Clock color={c.accent} size={44} /></Spot>
+                        <Text style={[styles.emptyTitle, { color: c.text }]}>
                             {t('summary.emptyTitle')}
                         </Text>
-                        <Text style={[styles.emptySubtitle, { color: secondaryText }]}>
+                        <Text style={[styles.emptySubtitle, { color: c.muted }]}>
                             {t('summary.emptySubtitle')}
                         </Text>
                         {generateButton}
                     </View>
                 ) : (
                     <>
-                        <View style={[styles.summaryCard, { backgroundColor: cardBg }]}>
+                        <View style={[styles.summaryCard, { backgroundColor: c.card }]}>
                             <View style={styles.cardHeader}>
-                                <View style={[styles.iconBox, { backgroundColor: '#E0E7FF' }]}>
-                                    <Sparkles color={primaryColor} size={20} />
+                                <View style={[styles.iconBox, { backgroundColor: c.primary }]}>
+                                    <Sparkles color="#FFF" size={20} />
                                 </View>
-                                <Text style={[styles.cardTitle, { color: textColor }]}>
+                                <Text style={[styles.cardTitle, { color: c.text }]}>
                                     {t('summary.cardTitle')}
                                 </Text>
                             </View>
 
-                            <Text style={[styles.summaryText, { color: textColor }]}>
+                            <Text style={[styles.summaryText, { color: c.text }]}>
                                 {report.summary_text}
                             </Text>
 
-                            <Text style={[styles.dateRange, { color: secondaryText }]}>
+                            <Text style={[styles.dateRange, { color: c.muted }]}>
                                 {t('summary.range', { start: formatDay(report.week_start), end: formatDay(report.week_end) })}
                             </Text>
                         </View>
 
                         <View style={styles.metricsRow}>
-                            <View style={[styles.metricCard, { backgroundColor: cardBg }]}>
+                            <View style={[styles.metricCard, { backgroundColor: c.card }]}>
                                 <View style={styles.metricHeader}>
-                                    <Text style={[styles.metricLabel, { color: secondaryText }]}>{t('summary.totalSpent')}</Text>
+                                    <Text style={[styles.metricLabel, { color: c.muted }]}>{t('summary.totalSpent')}</Text>
                                     {isOverBudget ? (
-                                        <TrendingUp color="#EF4444" size={20} />
+                                        <TrendingUp color={c.negative} size={20} />
                                     ) : (
-                                        <TrendingDown color="#10B981" size={20} />
+                                        <TrendingDown color={c.positive} size={20} />
                                     )}
                                 </View>
-                                <Text style={[styles.metricValue, { color: isOverBudget ? '#EF4444' : textColor }]}>
+                                <Text style={[styles.metricValue, { color: isOverBudget ? c.negative : c.text }]}>
                                     {formatCurrency(totalSpent)}
                                 </Text>
                             </View>
 
-                            <View style={[styles.metricCard, { backgroundColor: cardBg }]}>
-                                <Text style={[styles.metricLabel, { color: secondaryText }]}>{t('summary.weeklyBudget')}</Text>
-                                <Text style={[styles.metricValue, { color: textColor }]}>
+                            <View style={[styles.metricCard, { backgroundColor: c.card }]}>
+                                <Text style={[styles.metricLabel, { color: c.muted }]}>{t('summary.weeklyBudget')}</Text>
+                                <Text style={[styles.metricValue, { color: c.text }]}>
                                     {formatCurrency(currentBudget)}
                                 </Text>
                             </View>
@@ -218,61 +203,40 @@ export default function WeeklySummaryScreen() {
                         {generateButton}
 
                         <TouchableOpacity
-                            style={[styles.button, { backgroundColor: isDark ? '#333' : '#F3F4F6' }]}
+                            style={[styles.button, { backgroundColor: c.soft }]}
                             onPress={() => router.push('/(tabs)/expenses')}
                         >
-                            <Text style={[styles.buttonText, { color: primaryColor }]}>
+                            <Text style={[styles.buttonText, { color: c.accent }]}>
                                 {t('summary.seeHistory')}
                             </Text>
                         </TouchableOpacity>
                     </>
                 )}
             </ScrollView>
-        </View>
+        </Screen>
     );
 }
 
 const styles = StyleSheet.create({
-    container: {
-        flex: 1,
-    },
-    header: {
-        paddingTop: 60,
-        paddingBottom: 16,
-        paddingHorizontal: 20,
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        borderBottomWidth: 1,
-    },
-    backButton: {
-        width: 40,
-        height: 40,
-        justifyContent: 'center',
-    },
-    headerTitle: {
-        fontSize: 18,
-        fontWeight: '700',
-    },
     scrollContent: {
         padding: 24,
     },
     weekTabs: {
         flexDirection: 'row',
-        borderRadius: 14,
+        borderRadius: RADIUS.card,
         padding: 4,
         marginBottom: 24,
     },
     weekTab: {
         flex: 1,
         height: 40,
-        borderRadius: 10,
+        borderRadius: RADIUS.icon,
         justifyContent: 'center',
         alignItems: 'center',
     },
     weekTabText: {
         fontSize: 14,
-        fontWeight: '600',
+        fontFamily: FONT.semibold,
     },
     generateButton: {
         flexDirection: 'row',
@@ -287,28 +251,20 @@ const styles = StyleSheet.create({
     },
     loadingText: {
         marginTop: 16,
-        fontSize: 16,
+        fontFamily: FONT.regular, fontSize: 16,
     },
     emptyState: {
         alignItems: 'center',
         justifyContent: 'center',
-        paddingVertical: 60,
-    },
-    iconBoxLg: {
-        width: 96,
-        height: 96,
-        borderRadius: 48,
-        justifyContent: 'center',
-        alignItems: 'center',
-        marginBottom: 24,
+        paddingVertical: 32, gap: 4,
     },
     emptyTitle: {
         fontSize: 24,
-        fontWeight: '800',
+        fontFamily: FONT.semibold,
         marginBottom: 8,
     },
     emptySubtitle: {
-        fontSize: 16,
+        fontFamily: FONT.regular, fontSize: 16,
         textAlign: 'center',
         lineHeight: 24,
         maxWidth: '80%',
@@ -316,13 +272,9 @@ const styles = StyleSheet.create({
     },
     summaryCard: {
         padding: 24,
-        borderRadius: 24,
+        borderRadius: RADIUS.card,
         marginBottom: 24,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.05,
-        shadowRadius: 8,
-        elevation: 2,
+        ...cardShadow,
     },
     cardHeader: {
         flexDirection: 'row',
@@ -332,61 +284,59 @@ const styles = StyleSheet.create({
     iconBox: {
         width: 40,
         height: 40,
-        borderRadius: 12,
+        borderRadius: RADIUS.icon,
         justifyContent: 'center',
         alignItems: 'center',
         marginRight: 12,
     },
     cardTitle: {
         fontSize: 18,
-        fontWeight: '700',
+        fontFamily: FONT.semibold,
     },
     summaryText: {
-        fontSize: 16,
+        fontFamily: FONT.regular, fontSize: 16,
         lineHeight: 26,
         marginBottom: 24,
     },
     dateRange: {
-        fontSize: 14,
-        fontStyle: 'italic',
+        fontFamily: FONT.regular, fontSize: 14,
     },
     metricsRow: {
-        flexDirection: 'row',
-        marginBottom: 32,
-        gap: 16,
+        gap: 12,
+        marginBottom: 24,
     },
     metricCard: {
-        flex: 1,
-        padding: 20,
-        borderRadius: 20,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.05,
-        shadowRadius: 8,
-        elevation: 2,
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        columnGap: 12,
+        paddingVertical: 16,
+        paddingHorizontal: 20,
+        borderRadius: RADIUS.card,
+        ...cardShadow,
     },
     metricHeader: {
         flexDirection: 'row',
-        justifyContent: 'space-between',
         alignItems: 'center',
-        marginBottom: 8,
+        gap: 8,
     },
     metricLabel: {
         fontSize: 14,
-        fontWeight: '500',
+        fontFamily: FONT.medium,
     },
     metricValue: {
-        fontSize: 24,
-        fontWeight: '800',
+        fontSize: 18,
+        fontFamily: FONT.semibold,
     },
     button: {
         height: 56,
-        borderRadius: 16,
+        borderRadius: RADIUS.card,
         justifyContent: 'center',
         alignItems: 'center',
     },
     buttonText: {
         fontSize: 16,
-        fontWeight: '600',
+        fontFamily: FONT.semibold,
     },
 });

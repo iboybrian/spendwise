@@ -13,6 +13,7 @@ const resources = {
                 amount: 'Amount',
                 description: 'Description',
                 category: 'Category',
+                back: 'Back',
             },
             tabs: {
                 home: 'Home',
@@ -234,6 +235,7 @@ const resources = {
                 amount: 'Monto',
                 description: 'Descripción',
                 category: 'Categoría',
+                back: 'Volver',
             },
             tabs: {
                 home: 'Inicio',

@@ -9,7 +9,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import * as Linking from 'expo-linking';
 import { supabase } from '@/lib/supabase';
 import { useStore } from '@/store/useStore';
-import { useColorScheme } from '@/hooks/use-color-scheme';
+import { useTheme } from '@/lib/theme';
 import { initDatabase } from '@/lib/database';
 import { fetchProfile as loadProfile } from '@/lib/data';
 import { startConnectivityListener, stopConnectivityListener } from '@/lib/connectivity';
@@ -18,7 +18,7 @@ import { ConnectionBanner } from '@/components/connection-banner';
 import '@/lib/i18n';
 
 export default function RootLayout() {
-  const colorScheme = useColorScheme();
+  const c = useTheme();
   const session = useStore((s) => s.session);
   const profile = useStore((s) => s.profile);
   const isInitialized = useStore((s) => s.isInitialized);
@@ -189,9 +189,12 @@ export default function RootLayout() {
 
   if (!fontsReady) return null;
 
+  const base = c.isDark ? DarkTheme : DefaultTheme;
+  const navTheme = { ...base, colors: { ...base.colors, primary: c.accent, background: c.bg, card: c.card, text: c.text, border: c.border } };
+
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+    <ThemeProvider value={navTheme}>
       <ConnectionBanner />
       <Stack screenOptions={{ headerShown: false, animation: Platform.OS === 'web' ? 'none' : 'default' }}>
         <Stack.Screen name="(auth)" />

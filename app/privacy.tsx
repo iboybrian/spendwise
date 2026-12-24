@@ -1,20 +1,14 @@
-import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useRouter } from 'expo-router';
-import { ArrowLeft, Shield } from 'lucide-react-native';
+import { Shield } from 'lucide-react-native';
 import React from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Screen } from '@/components/screen';
+import { Spot } from '@/components/spot';
+import { FONT, RADIUS, cardShadow, useTheme } from '@/lib/theme';
 
 export default function PrivacyScreen() {
     const router = useRouter();
-    const colorScheme = useColorScheme();
-    const isDark = colorScheme === 'dark';
-
-    const bgColor = isDark ? '#121212' : '#F9FAFB';
-    const cardBg = isDark ? '#1E1E1E' : '#FFFFFF';
-    const textColor = isDark ? '#FFFFFF' : '#111827';
-    const secondaryText = isDark ? '#9CA3AF' : '#6B7280';
-    const borderColor = isDark ? '#333333' : '#E0E0E0';
-    const primaryColor = '#4F46E5';
+    const c = useTheme();
 
     const sections = [
         {
@@ -52,30 +46,20 @@ export default function PrivacyScreen() {
     ];
 
     return (
-        <View style={[styles.container, { backgroundColor: bgColor }]}>
-            {/* Header */}
-            <View style={[styles.header, { backgroundColor: cardBg, borderBottomColor: borderColor }]}>
-                <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-                    <ArrowLeft color={textColor} size={24} />
-                </TouchableOpacity>
-                <Text style={[styles.headerTitle, { color: textColor }]}>Privacy & Security</Text>
-                <View style={{ width: 40 }} />
-            </View>
+        <Screen title="Privacy & Security" onBack={() => (router.canGoBack() ? router.back() : router.replace('/'))}>
 
             <ScrollView contentContainerStyle={styles.scrollContent}>
                 {/* Hero */}
                 <View style={styles.heroSection}>
-                    <View style={[styles.heroIcon, { backgroundColor: '#DCFCE7' }]}>
-                        <Shield color="#16A34A" size={32} />
-                    </View>
-                    <Text style={[styles.heroTitle, { color: textColor }]}>Your Privacy Matters</Text>
-                    <Text style={[styles.heroSubtitle, { color: secondaryText }]}>
+                    <Spot><Shield color={c.accent} size={44} /></Spot>
+                    <Text style={[styles.heroTitle, { color: c.text }]}>Your Privacy Matters</Text>
+                    <Text style={[styles.heroSubtitle, { color: c.muted }]}>
                         SpendWise is committed to protecting your personal and financial data.
                     </Text>
                 </View>
 
                 {/* Last updated */}
-                <Text style={[styles.lastUpdated, { color: secondaryText }]}>
+                <Text style={[styles.lastUpdated, { color: c.muted }]}>
                     Last updated: March 20, 2026
                 </Text>
 
@@ -83,12 +67,12 @@ export default function PrivacyScreen() {
                 {sections.map((section, index) => (
                     <View
                         key={index}
-                        style={[styles.sectionCard, { backgroundColor: cardBg, borderColor }]}
+                        style={[styles.sectionCard, { backgroundColor: c.card }]}
                     >
-                        <Text style={[styles.sectionTitle, { color: primaryColor }]}>
+                        <Text style={[styles.sectionTitle, { color: c.accent }]}>
                             {section.title}
                         </Text>
-                        <Text style={[styles.sectionBody, { color: secondaryText }]}>
+                        <Text style={[styles.sectionBody, { color: c.text }]}>
                             {section.body}
                         </Text>
                     </View>
@@ -96,42 +80,22 @@ export default function PrivacyScreen() {
 
                 <View style={{ height: 40 }} />
             </ScrollView>
-        </View>
+        </Screen>
     );
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1 },
-    header: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        paddingTop: 60,
-        paddingBottom: 16,
-        paddingHorizontal: 16,
-        borderBottomWidth: 1,
-    },
-    backButton: { width: 40, height: 40, justifyContent: 'center', alignItems: 'center' },
-    headerTitle: { fontSize: 18, fontWeight: '700' },
     scrollContent: { padding: 24, paddingTop: 16 },
     heroSection: { alignItems: 'center', marginBottom: 24 },
-    heroIcon: {
-        width: 72,
-        height: 72,
-        borderRadius: 20,
-        justifyContent: 'center',
-        alignItems: 'center',
-        marginBottom: 16,
-    },
-    heroTitle: { fontSize: 24, fontWeight: '800', marginBottom: 8 },
-    heroSubtitle: { fontSize: 15, textAlign: 'center', lineHeight: 22, paddingHorizontal: 16 },
-    lastUpdated: { fontSize: 13, textAlign: 'center', marginBottom: 20, fontStyle: 'italic' },
+    heroTitle: { fontSize: 24, fontFamily: FONT.semibold, marginBottom: 8 },
+    heroSubtitle: { fontFamily: FONT.regular, fontSize: 15, textAlign: 'center', lineHeight: 22, paddingHorizontal: 16 },
+    lastUpdated: { fontFamily: FONT.regular, fontSize: 13, textAlign: 'center', marginBottom: 20, },
     sectionCard: {
-        borderRadius: 16,
+        borderRadius: RADIUS.card,
         padding: 20,
         marginBottom: 14,
-        borderWidth: 1,
+        ...cardShadow,
     },
-    sectionTitle: { fontSize: 16, fontWeight: '700', marginBottom: 10 },
-    sectionBody: { fontSize: 14.5, lineHeight: 22 },
+    sectionTitle: { fontSize: 16, fontFamily: FONT.semibold, marginBottom: 10 },
+    sectionBody: { fontFamily: FONT.regular, fontSize: 14, lineHeight: 22 },
 });
