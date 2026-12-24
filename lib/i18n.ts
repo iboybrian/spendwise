@@ -15,6 +15,12 @@ const resources = {
                 category: 'Category',
                 back: 'Back',
             },
+            offline: {
+                none: 'Offline',
+                syncing: 'Syncing...',
+                pending_one: '{{count}} change to send',
+                pending_other: '{{count}} changes to send',
+            },
             tabs: {
                 home: 'Home',
                 expenses: 'Expenses',
@@ -236,6 +242,12 @@ const resources = {
                 description: 'Descripción',
                 category: 'Categoría',
                 back: 'Volver',
+            },
+            offline: {
+                none: 'Sin conexión',
+                syncing: 'Sincronizando...',
+                pending_one: '{{count}} cambio por enviar',
+                pending_other: '{{count}} cambios por enviar',
             },
             tabs: {
                 home: 'Inicio',

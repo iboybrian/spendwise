@@ -129,10 +129,21 @@ export async function updateLocalProfileField(id: string, field: string, value: 
   }
 }
 
+// Each queue write reads the whole list and stores it back. One at a time, or a
+// change added while another is being removed would be overwritten.
+let queueWrite: Promise<unknown> = Promise.resolve()
+function writeQueue(update: (all: any[]) => any[]): Promise<void> {
+  const next = queueWrite.then(async () => saveAll(KEYS.pendingChanges, update(await getAll<any>(KEYS.pendingChanges))))
+  queueWrite = next.catch(() => {})
+  return next
+}
+
 export async function addPendingChange(tableName: string, operation: string, recordId: string | null, data: any): Promise<void> {
-  const all = await getAll<any>(KEYS.pendingChanges)
-  all.push({ id: Date.now(), table_name: tableName, operation, record_id: recordId, data: JSON.stringify(data), created_at: new Date().toISOString() })
-  await saveAll(KEYS.pendingChanges, all)
+  await writeQueue(all => [...all, {
+    // Unique even for two changes in the same millisecond: removal goes by id.
+    id: Math.max(Date.now(), (all[all.length - 1]?.id ?? 0) + 1),
+    table_name: tableName, operation, record_id: recordId, data: JSON.stringify(data), created_at: new Date().toISOString(),
+  }])
 }
 
 export async function getPendingChanges(): Promise<any[]> {
@@ -140,12 +151,11 @@ export async function getPendingChanges(): Promise<any[]> {
 }
 
 export async function removePendingChange(id: number): Promise<void> {
-  const all = await getAll<any>(KEYS.pendingChanges)
-  await saveAll(KEYS.pendingChanges, all.filter(c => c.id !== id))
+  await writeQueue(all => all.filter(c => c.id !== id))
 }
 
 export async function clearPendingChanges(): Promise<void> {
-  await saveAll(KEYS.pendingChanges, [])
+  await writeQueue(() => [])
 }
 
 export async function getPendingChangesCount(): Promise<number> {

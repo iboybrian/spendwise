@@ -60,6 +60,12 @@ This is separate from `weekly_budget`, which only limits spending. `users.salary
 
 `fetchExpenses` pages through all rows because PostgREST silently caps a response at 1000.
 
+### Queue and offline web app
+
+Rules the queue depends on, all in [lib/data.ts](lib/data.ts) and [lib/sync.ts](lib/sync.ts): a row with queued changes sends its next change through the queue too (`canSend`), a fetch keeps the local copy of queued rows (`mergeQueued`), nothing is replayed without a session (Supabase reports no error for an update that RLS turned into zero rows), and a duplicate-key error on insert means it had already arrived.
+
+[public/sw.js](public/sw.js) stores the page, its script and the fonts so the web app opens without a connection after one online visit. Pages are network first, so a deployment shows on the next load. It never touches Supabase requests. It is only registered in production builds.
+
 ### Starting offline
 
 An expired token can't refresh without a connection, and `supabase.auth.getSession()` then says there is no session even though it is still stored. [app/_layout.tsx](app/_layout.tsx) falls back to `getStoredSession()` ([lib/supabase.ts](lib/supabase.ts)) so the user stays in with the local data; a refresh the server rejects deletes the stored session and still ends at login. `getLocalProfile(userId)` must keep checking the id: local data survives a logout, so another account on the same device would otherwise see it.

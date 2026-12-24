@@ -4,15 +4,16 @@ import { StatusBar } from 'expo-status-bar';
 import 'react-native-reanimated';
 import { useEffect, useCallback, useRef } from 'react';
 import { useFonts } from 'expo-font';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import * as Linking from 'expo-linking';
 import { getStoredSession, supabase } from '@/lib/supabase';
 import { useStore } from '@/store/useStore';
 import { useTheme } from '@/lib/theme';
-import { initDatabase } from '@/lib/database';
+import { getPendingChangesCount, initDatabase } from '@/lib/database';
 import { fetchProfile as loadProfile } from '@/lib/data';
 import { checkIsOnline, startConnectivityListener, stopConnectivityListener } from '@/lib/connectivity';
+import { registerServiceWorker } from '@/lib/service-worker';
 import { syncPendingChanges } from '@/lib/sync';
 import { ConnectionBanner } from '@/components/connection-banner';
 import '@/lib/i18n';
@@ -64,6 +65,9 @@ export default function RootLayout() {
   useEffect(() => {
     // Initialize local database
     initDatabase().catch(e => console.warn('DB init error:', e));
+
+    registerServiceWorker();
+    getPendingChangesCount().then(useStore.getState().setPendingChangesCount).catch(() => {});
 
     // Start connectivity listener
     startConnectivityListener();
@@ -121,7 +125,14 @@ export default function RootLayout() {
         syncPendingChanges().catch(e => console.warn('Sync on reconnect error:', e))
       }
     })
-    return unsub
+    // Also on return to the app: a send can fail with the connection "on", and
+    // then no offline→online edge comes to retry it.
+    const appState = AppState.addEventListener('change', (state) => {
+      if (state === 'active' && useStore.getState().isOnline) {
+        syncPendingChanges().catch(e => console.warn('Sync on resume error:', e))
+      }
+    })
+    return () => { unsub(); appState.remove() }
   }, [])
 
   // Deep link handler for Supabase email confirmation & magic links
