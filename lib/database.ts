@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 const KEYS = {
   expenses: '@offline_expenses',
   recurring: '@offline_recurring',
+  incomes: '@offline_incomes',
   profile: '@offline_profile',
   pendingChanges: '@offline_pending',
 }
@@ -87,6 +88,30 @@ export async function deactivateLocalRecurringExpense(id: string): Promise<void>
   const idx = all.findIndex(r => r.id === id)
   if (idx >= 0) all[idx].is_active = false
   await saveAll(KEYS.recurring, all)
+}
+
+export async function getLocalIncomes(userId: string): Promise<any[]> {
+  const all = await getAll<any>(KEYS.incomes)
+  return all.filter(i => i.user_id === userId).sort((a, b) => b.date.localeCompare(a.date))
+}
+
+export async function saveLocalIncomes(incomes: any[]): Promise<void> {
+  if (incomes.length === 0) return
+  const byId = new Map<string, any>((await getAll<any>(KEYS.incomes)).map(i => [i.id, i]))
+  for (const i of incomes) byId.set(i.id, i)
+  await saveAll(KEYS.incomes, [...byId.values()])
+}
+
+export async function updateLocalIncome(id: string, changes: any): Promise<void> {
+  const all = await getAll<any>(KEYS.incomes)
+  const idx = all.findIndex(i => i.id === id)
+  if (idx >= 0) Object.assign(all[idx], changes)
+  await saveAll(KEYS.incomes, all)
+}
+
+export async function deleteLocalIncome(id: string): Promise<void> {
+  const all = await getAll<any>(KEYS.incomes)
+  await saveAll(KEYS.incomes, all.filter(i => i.id !== id))
 }
 
 export async function getLocalProfile(): Promise<any | null> {

@@ -5,6 +5,7 @@ import {
   updateLocalExpense, deleteLocalExpense,
   getLocalRecurringExpenses, saveLocalRecurringExpense,
   saveLocalRecurringExpenses, deactivateLocalRecurringExpense,
+  getLocalIncomes, saveLocalIncomes, updateLocalIncome, deleteLocalIncome,
   getLocalProfile, saveLocalProfile, updateLocalProfileField,
   addPendingChange, getPendingChanges, getPendingChangesCount
 } from './database'
@@ -24,22 +25,35 @@ async function bumpPending(): Promise<void> {
 // still in flight. Always follow up with fetchExpenses / fetchRecurringExpenses.
 export const getCachedExpenses = getLocalExpenses
 export const getCachedRecurringExpenses = getLocalRecurringExpenses
+export const getCachedIncomes = getLocalIncomes
+
+// PostgREST returns at most this many rows per request, silently. Recurring
+// costs add a row a day each, so one page stops covering the year fast, and a
+// month with missing rows would show a balance better than the real one.
+const PAGE_SIZE = 1000
 
 export async function fetchExpenses(userId: string): Promise<any[]> {
   const online = await checkIsOnline()
 
   if (online) {
     try {
-      const { data, error } = await supabase
-        .from('expenses')
-        .select('*')
-        .eq('user_id', userId)
-        .order('created_at', { ascending: false })
-
-      if (!error && data) {
-        await saveLocalExpenses(data)
-        return data
+      // Keyed by id: a row inserted between two pages shifts the next one by one.
+      const byId = new Map<string, any>()
+      for (let from = 0; ; from += PAGE_SIZE) {
+        const { data, error } = await supabase
+          .from('expenses')
+          .select('*')
+          .eq('user_id', userId)
+          .order('created_at', { ascending: false })
+          .order('id')
+          .range(from, from + PAGE_SIZE - 1)
+        if (error) throw error
+        for (const e of data) byId.set(e.id, e)
+        if (data.length < PAGE_SIZE) break
       }
+      const all = [...byId.values()]
+      await saveLocalExpenses(all)
+      return all
     } catch (e) {
       console.warn('Failed to fetch expenses from Supabase, using local', e)
     }
@@ -154,6 +168,71 @@ export async function deactivateRecurringExpense(id: string): Promise<void> {
 
   await deactivateLocalRecurringExpense(id)
   await addPendingChange('recurring_expenses', 'UPDATE', id, { is_active: false })
+  await bumpPending()
+}
+
+// ─── Incomes ───────────────────────────────────────────
+
+export async function fetchIncomes(userId: string): Promise<any[]> {
+  if (await checkIsOnline()) {
+    try {
+      const { data, error } = await supabase
+        .from('incomes')
+        .select('*')
+        .eq('user_id', userId)
+        .order('date', { ascending: false })
+      if (error) throw error
+      await saveLocalIncomes(data)
+      return data
+    } catch (e) {
+      console.warn('Failed to fetch incomes from Supabase, using local', e)
+    }
+  }
+
+  return getLocalIncomes(userId)
+}
+
+export async function insertIncome(income: any): Promise<void> {
+  const newIncome = { ...income, id: income.id || generateId() }
+
+  if (await checkIsOnline()) {
+    const { data, error } = await supabase.from('incomes').insert(newIncome).select().single()
+    if (!error && data) {
+      await saveLocalIncomes([data])
+      return
+    }
+  }
+
+  await saveLocalIncomes([newIncome])
+  await addPendingChange('incomes', 'INSERT', newIncome.id, newIncome)
+  await bumpPending()
+}
+
+export async function updateIncome(id: string, changes: any): Promise<void> {
+  if (await checkIsOnline()) {
+    const { error } = await supabase.from('incomes').update(changes).eq('id', id)
+    if (!error) {
+      await updateLocalIncome(id, changes)
+      return
+    }
+  }
+
+  await updateLocalIncome(id, changes)
+  await addPendingChange('incomes', 'UPDATE', id, changes)
+  await bumpPending()
+}
+
+export async function deleteIncome(id: string): Promise<void> {
+  if (await checkIsOnline()) {
+    const { error } = await supabase.from('incomes').delete().eq('id', id)
+    if (!error) {
+      await deleteLocalIncome(id)
+      return
+    }
+  }
+
+  await deleteLocalIncome(id)
+  await addPendingChange('incomes', 'DELETE', id, {})
   await bumpPending()
 }
 

@@ -19,7 +19,7 @@ export default function PrivacyScreen() {
     const sections = [
         {
             title: '1. Information We Collect',
-            body: `SpendWise collects the following information to provide and improve the service:\n\n• Account Information: Your email address and display name, used for authentication and personalization.\n\n• Financial Inputs: Expense amounts, descriptions, categories, and budget settings that you enter manually. This data is used solely to provide you with spending insights and reports.\n\n• Usage Data: Basic app interaction data (e.g., session activity) to maintain your logged-in state and refresh tokens.`,
+            body: `SpendWise collects the following information to provide and improve the service:\n\n• Account Information: Your email address and display name, used for authentication and personalization.\n\n• Financial Inputs: Expense and income amounts, descriptions, categories, and budget settings that you enter manually. This data is used solely to provide you with spending insights and reports.\n\n• Usage Data: Basic app interaction data (e.g., session activity) to maintain your logged-in state and refresh tokens.`,
         },
         {
             title: '2. How We Use Your Data',
@@ -31,7 +31,7 @@ export default function PrivacyScreen() {
         },
         {
             title: '4. Data Retention',
-            body: `Your data is retained as long as your account is active. If you delete your account, all associated data (profile, expenses, recurring expenses, and reports) will be permanently removed from our database.`,
+            body: `Your data is retained as long as your account is active. If you delete your account, all associated data (profile, expenses, recurring expenses, incomes, and reports) will be permanently removed from our database.`,
         },
         {
             title: '5. Your Rights',

@@ -809,8 +809,43 @@ export default function ExpensesScreen() {
                     </TouchableOpacity>
                 </View>
 
-                {/* ====== Active Recurring Expenses ====== */}
-                {recurringExpenses.length > 0 && (
+                {/* ====== Search ====== */}
+                <View style={styles.section}>
+                    <View style={[styles.searchBar, { backgroundColor: inputBg, borderColor: searchFocused ? primaryColor : borderColor }]}>
+                        <Search color={secondaryText} size={18} />
+                        <TextInput
+                            style={[styles.searchInput, { color: textColor }]}
+                            placeholder={t('expenses.searchPlaceholder')}
+                            placeholderTextColor={secondaryText}
+                            accessibilityLabel={t('expenses.searchPlaceholder')}
+                            value={search}
+                            onChangeText={changeSearch}
+                            onFocus={() => setSearchFocused(true)}
+                            onBlur={() => setSearchFocused(false)}
+                            autoCorrect={false}
+                            returnKeyType="search"
+                        />
+                        {search !== '' && (
+                            <TouchableOpacity
+                                hitSlop={12}
+                                onPress={() => changeSearch('')}
+                                accessibilityRole="button"
+                                accessibilityLabel={t('expenses.clearSearch')}
+                            >
+                                <X color={secondaryText} size={18} />
+                            </TouchableOpacity>
+                        )}
+                    </View>
+                    {searching && matchCount > 0 && (
+                        <Text style={[styles.searchSummary, { color: secondaryText }]}>
+                            {t('expenses.searchResults', { count: matchCount, total: formatCurrency(matchTotal) })}
+                        </Text>
+                    )}
+                </View>
+
+                {/* ====== Active Recurring Expenses ======
+                    Hidden while searching so results sit right under the search bar. */}
+                {!searching && recurringExpenses.length > 0 && (
                     <View style={styles.section}>
                         <Text style={[styles.sectionTitle, { color: secondaryText }]}>{t('expenses.recurringTitle')}</Text>
                         <View style={[styles.card, { backgroundColor: cardBg }]}>
@@ -847,36 +882,6 @@ export default function ExpensesScreen() {
                 {/* ====== Expense List ====== */}
                 <View style={styles.section}>
                     <Text style={[styles.sectionTitle, { color: secondaryText }]}>{t('expenses.recentTitle')}</Text>
-                    <View style={[styles.searchBar, { backgroundColor: inputBg, borderColor: searchFocused ? primaryColor : borderColor }]}>
-                        <Search color={secondaryText} size={18} />
-                        <TextInput
-                            style={[styles.searchInput, { color: textColor }]}
-                            placeholder={t('expenses.searchPlaceholder')}
-                            placeholderTextColor={secondaryText}
-                            accessibilityLabel={t('expenses.searchPlaceholder')}
-                            value={search}
-                            onChangeText={changeSearch}
-                            onFocus={() => setSearchFocused(true)}
-                            onBlur={() => setSearchFocused(false)}
-                            autoCorrect={false}
-                            returnKeyType="search"
-                        />
-                        {search !== '' && (
-                            <TouchableOpacity
-                                hitSlop={12}
-                                onPress={() => changeSearch('')}
-                                accessibilityRole="button"
-                                accessibilityLabel={t('expenses.clearSearch')}
-                            >
-                                <X color={secondaryText} size={18} />
-                            </TouchableOpacity>
-                        )}
-                    </View>
-                    {searching && matchCount > 0 && (
-                        <Text style={[styles.searchSummary, { color: secondaryText }]}>
-                            {t('expenses.searchResults', { count: matchCount, total: formatCurrency(matchTotal) })}
-                        </Text>
-                    )}
                     {loading ? (
                         <View style={{ paddingHorizontal: 20, marginTop: 8 }}>
                             <SkeletonRows color={isDark ? '#2A2A2A' : '#E5E7EB'} rowColor={cardBg} />
@@ -1195,11 +1200,11 @@ const styles = StyleSheet.create({
 
     searchBar: {
         flexDirection: 'row', alignItems: 'center', gap: 10, height: 48,
-        borderRadius: 14, borderWidth: 1, paddingHorizontal: 14, marginBottom: 12,
+        borderRadius: 14, borderWidth: 1, paddingHorizontal: 14,
     },
     // The bar's border shows focus, so the browser's own outline is dropped.
     searchInput: { flex: 1, minWidth: 0, fontSize: 16, height: '100%', ...(Platform.OS === 'web' && { outlineStyle: 'none' as any }) },
-    searchSummary: { fontSize: 13, fontWeight: '600', marginBottom: 10 },
+    searchSummary: { fontSize: 13, fontWeight: '600', marginTop: 12 },
     showMore: { height: 48, justifyContent: 'center', alignItems: 'center' },
     dateRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 12, marginBottom: 8 },
     dateLabel: { fontSize: 13, fontWeight: '600', letterSpacing: 0.5 },

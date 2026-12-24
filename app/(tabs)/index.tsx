@@ -7,7 +7,11 @@ import {
 import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useStore } from '@/store/useStore';
-import { fetchExpenses, getCachedExpenses, insertExpense } from '@/lib/data';
+import {
+  fetchExpenses, getCachedExpenses, insertExpense,
+  fetchIncomes, getCachedIncomes, fetchRecurringExpenses, getCachedRecurringExpenses,
+} from '@/lib/data';
+import { monthBalance } from '@/lib/balance';
 import { formatMoney, appLocale, categoryLabel } from '@/lib/format';
 import { SkeletonRows } from '@/components/skeleton';
 import * as haptics from '@/lib/haptics';
@@ -17,7 +21,7 @@ import { canDictate, listen, speechLang, parseAmount } from '@/lib/speech';
 import { toLocalDateStr, startOfWeek } from '@/lib/dates';
 import {
   Plus, Coffee, Car, Film, Heart, ShoppingBag,
-  Home as HomeIcon, Book, Package, X, ChevronDown, Check, Mic
+  Home as HomeIcon, Book, Package, X, ChevronDown, ChevronRight, Check, Mic
 } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -90,6 +94,8 @@ export default function HomeScreen() {
 
   // null until the first load (cache or network) lands; drives the skeleton.
   const [allExpenses, setAllExpenses] = useState<any[] | null>(null);
+  const [incomes, setIncomes] = useState<any[]>([]);
+  const [recurring, setRecurring] = useState<any[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const loadedFromNetwork = useRef(false);
   const loading = allExpenses === null;
@@ -111,6 +117,11 @@ export default function HomeScreen() {
     }
     return { todaySpent, weeklySpent, categoryBreakdown, expenses: (allExpenses ?? []).slice(0, 5) };
   }, [allExpenses]);
+
+  const month = useMemo(
+    () => monthBalance(incomes, allExpenses ?? [], recurring, new Date()),
+    [incomes, allExpenses, recurring],
+  );
 
   // Quick-add modal state
   const [showQuickAdd, setShowQuickAdd] = useState(false);
@@ -256,10 +267,19 @@ export default function HomeScreen() {
       // First paint comes from the local cache so the screen is never blank or
       // spinning; the network result replaces it a moment later.
       if (!loadedFromNetwork.current) {
-        const cached = await getCachedExpenses(profile.id);
+        const [cached, cachedIncomes, cachedRecurring] = await Promise.all([
+          getCachedExpenses(profile.id), getCachedIncomes(profile.id), getCachedRecurringExpenses(profile.id),
+        ]);
+        setIncomes(cachedIncomes);
+        setRecurring(cachedRecurring);
         if (cached.length) setAllExpenses((prev) => prev ?? cached);
       }
-      setAllExpenses(await fetchExpenses(profile.id));
+      const [expenseRows, incomeRows, recurringRows] = await Promise.all([
+        fetchExpenses(profile.id), fetchIncomes(profile.id), fetchRecurringExpenses(profile.id),
+      ]);
+      setAllExpenses(expenseRows);
+      setIncomes(incomeRows);
+      setRecurring(recurringRows);
       loadedFromNetwork.current = true;
     } catch (error) {
       console.error('Error fetching dashboard data:', error);
@@ -562,6 +582,31 @@ export default function HomeScreen() {
           )}
         </MotiView>
 
+        {/* ─── Month balance: income vs. spending ─── */}
+        {!loading && (
+          <AnimatedPressable
+            style={[styles.balanceCard, { backgroundColor: cardBg }]}
+            onPress={() => router.push('/balance')}
+            accessibilityRole="button"
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.metricLabel, { color: secondaryText }]}>{t('balance.title')}</Text>
+              {month.income > 0 ? (
+                <Text
+                  style={[styles.metricValue, { color: month.balance >= 0 ? '#059669' : '#EF4444' }]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                >
+                  {month.balance >= 0 ? '+' : '-'}{formatCurrency(Math.abs(month.balance))}
+                </Text>
+              ) : (
+                <Text style={[styles.balanceHint, { color: primaryColor }]}>{t('balance.homeHint')}</Text>
+              )}
+            </View>
+            <ChevronRight color={secondaryText} size={20} />
+          </AnimatedPressable>
+        )}
+
         {/* ─── Recent Expenses (staggered) ─── */}
         <View style={styles.recentSection}>
           <View style={styles.recentHeader}>
@@ -761,7 +806,13 @@ const styles = StyleSheet.create({
   legendItem: { flexDirection: 'row', alignItems: 'center' },
   legendDot: { width: 10, height: 10, borderRadius: 5, marginRight: 4 },
   legendText: { fontSize: 12, fontWeight: '500' },
-  metricsRow: { flexDirection: 'row', gap: 12, marginBottom: 24 },
+  metricsRow: { flexDirection: 'row', gap: 12, marginBottom: 16 },
+  balanceCard: {
+    flexDirection: 'row', alignItems: 'center', padding: 20, borderRadius: 20, marginBottom: 24,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05, shadowRadius: 8, elevation: 2,
+  },
+  balanceHint: { fontSize: 16, fontWeight: '600' },
   metricCard: {
     flex: 1, padding: 20, borderRadius: 20,
     shadowColor: '#000', shadowOffset: { width: 0, height: 2 },

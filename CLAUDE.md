@@ -13,6 +13,7 @@ npm run lint       # expo lint (ESLint, eslint-config-expo)
 
 node lib/dates.test.ts    # plain node:assert, Node >=23 strips the types
 node lib/search.test.ts
+node lib/balance.test.ts
 ```
 
 Supabase Edge Functions deploy via `supabase functions deploy <name>`. The web build is deployed by Vercel using [vercel.json](vercel.json) (`npx expo export -p web` → `dist`, all paths rewritten to `/` for client-side routing).
@@ -51,6 +52,14 @@ Use `toLocalDateStr` / `startOfWeek` from [lib/dates.ts](lib/dates.ts) for anyth
 
 Two overlapping runs can both see the same day as missing, so the write is an `upsert` with `onConflict: 'recurring_expense_id,date'` backed by the unique index `expenses_recurring_day_uniq`. That index must stay **non-partial** — PostgREST emits a bare `ON CONFLICT (recurring_expense_id, date)` and Postgres fails every insert with `42P10` against a partial index. Never swallow the upsert error; silent failure means recurring expenses stop being recorded with nothing on screen saying so.
 
+### Incomes and the month balance
+
+`incomes` rows are one-off (`date` is the day received) or recurring (`is_recurring`: counts in full every month from `date` until `end_date`). Unlike recurring expenses, nothing is materialized. [lib/balance.ts](lib/balance.ts) derives the month's balance for both Home and [app/balance.tsx](app/balance.tsx): income − spent − recurring expense days not recorded yet. Changing a recurring income that already counted in earlier months ends the old row and inserts a new one, so past months keep their numbers.
+
+This is separate from `weekly_budget`, which only limits spending. `users.salary` (onboarding) just prefills the first income.
+
+`fetchExpenses` pages through all rows because PostgREST silently caps a response at 1000.
+
 ### Routing & auth flow
 
 [app/_layout.tsx](app/_layout.tsx) is the root: initializes the local DB, starts the connectivity listener, subscribes to Supabase auth state, handles deep links (Supabase email-confirmation tokens arrive as `#access_token=...` hash fragments), and enforces the navigation guard:
@@ -59,11 +68,11 @@ Two overlapping runs can both see the same day as missing, so the write is an `u
 - session but `profile.onboarding_completed` false → `(onboarding)`
 - onboarded → `(tabs)` (index=home, expenses, add, profile)
 
-`weekly-summary` and `privacy` are modals at the root stack level.
+`weekly-summary`, `balance` and `privacy` are modals at the root stack level.
 
 ### Supabase backend
 
-[supabase/schema.sql](supabase/schema.sql) is the source of truth: `users`, `expenses`, `recurring_expenses`, `weekly_reports`, all with per-user RLS (`auth.uid()`). A `handle_new_user` trigger auto-creates the `users` profile row on signup — the client never inserts into `users`, only updates.
+[supabase/schema.sql](supabase/schema.sql) is the source of truth: `users`, `expenses`, `recurring_expenses`, `incomes`, `weekly_reports`, all with per-user RLS (`auth.uid()`). A `handle_new_user` trigger auto-creates the `users` profile row on signup — the client never inserts into `users`, only updates.
 
 Edge functions in [supabase/functions/](supabase/functions/): `categorize-expense` (Groq categorizes a description into a fixed category list) and `weekly-summary` (on demand from [app/weekly-summary.tsx](app/weekly-summary.tsx): summarizes one week for the calling user, under their own RLS, and inserts a `weekly_reports` row; the client sends the week's local dates because the server only knows UTC). Both use `openai/gpt-oss-20b`; Groq retired `llama-3.1-8b-instant`.
 
