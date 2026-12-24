@@ -3,6 +3,7 @@ import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import 'react-native-reanimated';
 import { useEffect, useCallback, useRef } from 'react';
+import { useFonts } from 'expo-font';
 import { Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import * as Linking from 'expo-linking';
@@ -24,6 +25,14 @@ export default function RootLayout() {
   const setSession = useStore((s) => s.setSession);
   const setProfile = useStore((s) => s.setProfile);
   const setInitialized = useStore((s) => s.setInitialized);
+  const [fontsLoaded, fontError] = useFonts({
+    'Poppins-Regular': require('@/assets/fonts/Poppins-Regular.ttf'),
+    'Poppins-Medium': require('@/assets/fonts/Poppins-Medium.ttf'),
+    'Poppins-SemiBold': require('@/assets/fonts/Poppins-SemiBold.ttf'),
+  });
+  // Web swaps the font in when it arrives; native can't restyle text already drawn.
+  // A font that fails to load must never keep the app from opening.
+  const fontsReady = Platform.OS === 'web' || fontsLoaded || !!fontError;
   const router = useRouter();
   const segments = useSegments();
 
@@ -153,7 +162,7 @@ export default function RootLayout() {
   const lastRedirect = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!isInitialized) return;
+    if (!isInitialized || !fontsReady) return;
 
     const inAuthGroup = segments[0] === '(auth)';
     const inOnboarding = segments[0] === '(onboarding)';
@@ -176,7 +185,9 @@ export default function RootLayout() {
     if (lastRedirect.current === target) return;
     lastRedirect.current = target;
     router.replace(target as any);
-  }, [isInitialized, session, profile, segments]);
+  }, [isInitialized, fontsReady, session, profile, segments]);
+
+  if (!fontsReady) return null;
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>

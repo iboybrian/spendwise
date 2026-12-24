@@ -86,4 +86,4 @@ User language is persisted on the `users.language` column (default `es`). `useSt
 - If a package isn't in package.json, ask before installing.
 - Do not modify `.env` or `app.json` without being asked.
 - Do not delete files without explicit permission.
-- Styling is plain React Native StyleSheet with light/dark support (`useColorScheme` hook); primary color is deep indigo (`#4F46E5`).
+- Styling is plain React Native StyleSheet with light/dark support. Colors, fonts (Poppins, one family per weight, never with `fontWeight`), radii and shadow come from [lib/theme.ts](lib/theme.ts) (`useTheme()`). Home, its quick-add sheet and the tab bar use it; the other screens still hardcode the old palette (`#4F46E5`) until they are migrated.
