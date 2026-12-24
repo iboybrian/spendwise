@@ -1,11 +1,14 @@
 import React, { useState } from 'react';
 import {
     View, Text, TextInput, TouchableOpacity, StyleSheet,
-    KeyboardAvoidingView, Platform, Alert, ScrollView, FlatList, useWindowDimensions
+    KeyboardAvoidingView, Platform, Alert, ScrollView, useWindowDimensions
 } from 'react-native';
 import { useStore } from '@/store/useStore';
 import { updateProfile, insertRecurringExpense } from '@/lib/data';
-import { useColorScheme } from '@/hooks/use-color-scheme';
+import { Field } from '@/components/field';
+import { Screen } from '@/components/screen';
+import { Spot } from '@/components/spot';
+import { FONT, RADIUS, useTheme } from '@/lib/theme';
 import { useTranslation } from 'react-i18next';
 import { DollarSign, PieChart, ArrowRight, Check, Plus, Receipt, Trash2 } from 'lucide-react-native';
 
@@ -19,7 +22,7 @@ export default function OnboardingScreen() {
     const [income, setIncome] = useState('');
     const [budget, setBudget] = useState('');
     const [saving, setSaving] = useState(false);
-    const colorScheme = useColorScheme();
+    const c = useTheme();
     const { profile, setProfile } = useStore();
     const { t } = useTranslation();
 
@@ -29,15 +32,6 @@ export default function OnboardingScreen() {
     const [costAmount, setCostAmount] = useState('');
 
     const { width: windowWidth } = useWindowDimensions();
-
-    const isDark = colorScheme === 'dark';
-    const backgroundColor = isDark ? '#121212' : '#FFFFFF';
-    const textColor = isDark ? '#FFFFFF' : '#121212';
-    const secondaryTextColor = isDark ? '#A0A0A0' : '#666666';
-    const inputBgColor = isDark ? '#1E1E1E' : '#F5F5F5';
-    const borderColor = isDark ? '#333333' : '#E0E0E0';
-    const primaryColor = '#4F46E5';
-    const cardBg = isDark ? '#1A1A2E' : '#F9FAFB';
 
     // Responsive horizontal padding — tighter on small screens to avoid overflow
     const horizontalPadding = windowWidth < 380 ? 16 : 24;
@@ -133,9 +127,10 @@ export default function OnboardingScreen() {
 
     return (
         <KeyboardAvoidingView
-            style={[styles.container, { backgroundColor }]}
+            style={[styles.container, { backgroundColor: c.header }]}
             behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         >
+            <Screen title="SpendWise" onBack={step > 1 && !saving ? () => setStep(step - 1) : undefined}>
             <ScrollView
                 style={{ flex: 1 }}
                 contentContainerStyle={[styles.scrollContent, { paddingHorizontal: horizontalPadding }]}
@@ -146,11 +141,9 @@ export default function OnboardingScreen() {
 
                 {step === 1 && (
                     <View style={styles.stepContainer}>
-                        <View style={[styles.iconContainer, { backgroundColor: '#E0E7FF' }]}>
-                            <PieChart color={primaryColor} size={48} />
-                        </View>
-                        <Text style={[styles.title, { color: textColor }]}>{t('onboarding.welcomeTitle')}</Text>
-                        <Text style={[styles.subtitle, { color: secondaryTextColor }]}>
+                        <Spot><PieChart color={c.accent} size={44} /></Spot>
+                        <Text style={[styles.title, { color: c.accent }]}>{t('onboarding.welcomeTitle')}</Text>
+                        <Text style={[styles.subtitle, { color: c.text }]}>
                             {t('onboarding.welcomeSubtitle')}
                         </Text>
                     </View>
@@ -158,20 +151,18 @@ export default function OnboardingScreen() {
 
                 {step === 2 && (
                     <View style={styles.stepContainer}>
-                        <View style={[styles.iconContainer, { backgroundColor: '#E0E7FF' }]}>
-                            <DollarSign color={primaryColor} size={48} />
-                        </View>
-                        <Text style={[styles.title, { color: textColor }]}>{t('onboarding.incomeTitle')}</Text>
-                        <Text style={[styles.subtitle, { color: secondaryTextColor }]}>
+                        <Spot><DollarSign color={c.accent} size={44} /></Spot>
+                        <Text style={[styles.title, { color: c.accent }]}>{t('onboarding.incomeTitle')}</Text>
+                        <Text style={[styles.subtitle, { color: c.text }]}>
                             {t('onboarding.incomeSubtitle')}
                         </Text>
 
-                        <View style={[styles.inputContainer, { backgroundColor: inputBgColor, borderColor, alignSelf: 'center', width: '90%' }]}>
-                            <Text style={[styles.currencySymbol, { color: textColor }]}>$</Text>
+                        <View style={[styles.inputContainer, { backgroundColor: c.card, borderColor: c.inputBorder, alignSelf: 'center', width: '90%' }]}>
+                            <Text style={[styles.currencySymbol, { color: c.text }]}>$</Text>
                             <TextInput
-                                style={[styles.largeInput, { color: textColor }]}
+                                style={[styles.largeInput, { color: c.text }]}
                                 placeholder="0.00"
-                                placeholderTextColor={secondaryTextColor}
+                                placeholderTextColor={c.muted}
                                 value={income}
                                 onChangeText={setIncome}
                                 keyboardType="numeric"
@@ -183,20 +174,18 @@ export default function OnboardingScreen() {
 
                 {step === 3 && (
                     <View style={styles.stepContainer}>
-                        <View style={[styles.iconContainer, { backgroundColor: '#E0E7FF' }]}>
-                            <Check color={primaryColor} size={48} />
-                        </View>
-                        <Text style={[styles.title, { color: textColor }]}>{t('onboarding.budgetTitle')}</Text>
-                        <Text style={[styles.subtitle, { color: secondaryTextColor }]}>
+                        <Spot><Check color={c.accent} size={44} /></Spot>
+                        <Text style={[styles.title, { color: c.accent }]}>{t('onboarding.budgetTitle')}</Text>
+                        <Text style={[styles.subtitle, { color: c.text }]}>
                             {t('onboarding.budgetSubtitle')}
                         </Text>
 
-                        <View style={[styles.inputContainer, { backgroundColor: inputBgColor, borderColor, alignSelf: 'center', width: '90%' }]}>
-                            <Text style={[styles.currencySymbol, { color: textColor }]}>$</Text>
+                        <View style={[styles.inputContainer, { backgroundColor: c.card, borderColor: c.inputBorder, alignSelf: 'center', width: '90%' }]}>
+                            <Text style={[styles.currencySymbol, { color: c.text }]}>$</Text>
                             <TextInput
-                                style={[styles.largeInput, { color: textColor }]}
+                                style={[styles.largeInput, { color: c.text }]}
                                 placeholder="0.00"
-                                placeholderTextColor={secondaryTextColor}
+                                placeholderTextColor={c.muted}
                                 value={budget}
                                 onChangeText={setBudget}
                                 keyboardType="numeric"
@@ -208,34 +197,29 @@ export default function OnboardingScreen() {
 
                 {step === 4 && (
                     <View style={styles.stepContainer}>
-                        <View style={[styles.iconContainer, { backgroundColor: '#FEF3C7' }]}>
-                            <Receipt color="#D97706" size={48} />
-                        </View>
-                        <Text style={[styles.title, { color: textColor }]}>{t('onboarding.monthlyCostsTitle')}</Text>
-                        <Text style={[styles.subtitle, { color: secondaryTextColor }]}>
+                        <Spot><Receipt color={c.accent} size={44} /></Spot>
+                        <Text style={[styles.title, { color: c.accent }]}>{t('onboarding.monthlyCostsTitle')}</Text>
+                        <Text style={[styles.subtitle, { color: c.text }]}>
                             {t('onboarding.monthlyCostsSubtitle')}
                         </Text>
 
                         {/* Add cost form */}
                         <View style={[styles.costForm, { alignSelf: 'center', width: '90%' }]}>
-                            <TextInput
-                                style={[styles.costInput, { backgroundColor: inputBgColor, borderColor, color: textColor }]}
+                            <Field
                                 placeholder={t('onboarding.costDescription')}
-                                placeholderTextColor={secondaryTextColor}
                                 value={costDescription}
                                 onChangeText={setCostDescription}
                             />
                             <View style={styles.costAmountRow}>
-                                <TextInput
-                                    style={[styles.costInput, styles.costAmountInput, { backgroundColor: inputBgColor, borderColor, color: textColor }]}
+                                <Field
+                                    style={styles.costAmountInput}
                                     placeholder={t('onboarding.costAmount')}
-                                    placeholderTextColor={secondaryTextColor}
                                     value={costAmount}
                                     onChangeText={setCostAmount}
                                     keyboardType="numeric"
                                 />
                                 <TouchableOpacity
-                                    style={[styles.addCostBtn, { backgroundColor: primaryColor }]}
+                                    style={[styles.addCostBtn, { backgroundColor: c.primary }]}
                                     onPress={addMonthlyCost}
                                 >
                                     <Plus color="#FFF" size={20} />
@@ -246,19 +230,19 @@ export default function OnboardingScreen() {
 
                         {/* Cost list */}
                         {monthlyCosts.length === 0 ? (
-                            <Text style={[styles.noCosts, { color: secondaryTextColor }]}>
+                            <Text style={[styles.noCosts, { color: c.muted }]}>
                                 {t('onboarding.noCostsYet')}
                             </Text>
                         ) : (
                             <View style={[styles.costList, { alignSelf: 'center', width: '90%' }]}>
                                 {monthlyCosts.map((cost, index) => (
-                                    <View key={index} style={[styles.costItem, { backgroundColor: cardBg, borderColor }]}>
+                                    <View key={index} style={[styles.costItem, { borderBottomColor: c.border }]}>
                                         <View style={styles.costItemLeft}>
-                                            <Text style={[styles.costItemDesc, { color: textColor }]}>{cost.description}</Text>
-                                            <Text style={[styles.costItemAmount, { color: primaryColor }]}>${cost.amount}</Text>
+                                            <Text style={[styles.costItemDesc, { color: c.text }]}>{cost.description}</Text>
+                                            <Text style={[styles.costItemAmount, { color: c.accent }]}>${cost.amount}</Text>
                                         </View>
                                         <TouchableOpacity onPress={() => removeMonthlyCost(index)} style={styles.deleteCostBtn}>
-                                            <Trash2 color="#EF4444" size={18} />
+                                            <Trash2 color={c.negative} size={18} />
                                         </TouchableOpacity>
                                     </View>
                                 ))}
@@ -276,7 +260,7 @@ export default function OnboardingScreen() {
                             key={val}
                             style={[
                                 styles.progressDot,
-                                { backgroundColor: val <= step ? primaryColor : borderColor }
+                                { backgroundColor: val <= step ? c.accent : c.border }
                             ]}
                         />
                     ))}
@@ -285,7 +269,7 @@ export default function OnboardingScreen() {
                 {step === 4 ? (
                     <View style={styles.step4Buttons}>
                         <TouchableOpacity
-                            style={[styles.button, { backgroundColor: primaryColor, opacity: saving ? 0.7 : 1 }]}
+                            style={[styles.button, { backgroundColor: c.primary, opacity: saving ? 0.7 : 1 }]}
                             onPress={handleNext}
                             disabled={saving}
                         >
@@ -294,14 +278,14 @@ export default function OnboardingScreen() {
                             </Text>
                         </TouchableOpacity>
                         <TouchableOpacity onPress={handleSkipCosts} style={styles.skipButton}>
-                            <Text style={[styles.skipText, { color: secondaryTextColor }]}>
+                            <Text style={[styles.skipText, { color: c.muted }]}>
                                 {t('onboarding.skip')}
                             </Text>
                         </TouchableOpacity>
                     </View>
                 ) : (
                     <TouchableOpacity
-                        style={[styles.button, { backgroundColor: primaryColor, opacity: saving ? 0.7 : 1 }]}
+                        style={[styles.button, { backgroundColor: c.primary, opacity: saving ? 0.7 : 1 }]}
                         onPress={handleNext}
                         disabled={saving}
                     >
@@ -310,6 +294,7 @@ export default function OnboardingScreen() {
                     </TouchableOpacity>
                 )}
             </View>
+            </Screen>
         </KeyboardAvoidingView>
     );
 }
@@ -330,24 +315,17 @@ const styles = StyleSheet.create({
         alignSelf: 'stretch',
         gap: 16,
     },
-    iconContainer: {
-        width: 96,
-        height: 96,
-        borderRadius: 48,
-        justifyContent: 'center',
-        alignItems: 'center',
-        marginBottom: 24,
-    },
     title: {
-        fontSize: 28,
-        fontWeight: '800',
+        fontSize: 24,
+        lineHeight: 32,
+        fontFamily: FONT.semibold,
         textAlign: 'center',
     },
     subtitle: {
-        fontSize: 16,
+        fontFamily: FONT.regular, fontSize: 16,
         textAlign: 'center',
         lineHeight: 24,
-        marginBottom: 32,
+        marginBottom: 12,
         paddingHorizontal: 8,
     },
     inputContainer: {
@@ -355,33 +333,28 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         alignSelf: 'center',
         width: '90%',
-        height: 80,
+        height: 72,
         borderWidth: 1,
-        borderRadius: 16,
+        borderRadius: RADIUS.card,
         paddingHorizontal: 24,
     },
     currencySymbol: {
-        fontSize: 36,
-        fontWeight: '600',
+        fontSize: 32,
+        fontFamily: FONT.semibold,
         marginRight: 12,
     },
     largeInput: {
         flex: 1,
-        fontSize: 36,
-        fontWeight: '600',
+        fontSize: 32,
+        minWidth: 0,
+        fontFamily: FONT.semibold,
         height: '100%',
+        ...(Platform.OS === 'web' && ({ outlineStyle: 'none' } as any)),
     },
     // Monthly costs styles
     costForm: {
         gap: 12,
         marginBottom: 16,
-    },
-    costInput: {
-        height: 52,
-        borderWidth: 1,
-        borderRadius: 14,
-        paddingHorizontal: 16,
-        fontSize: 16,
     },
     costAmountRow: {
         flexDirection: 'row',
@@ -395,19 +368,18 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'center',
         paddingHorizontal: 16,
-        borderRadius: 14,
+        borderRadius: RADIUS.card,
         gap: 6,
     },
     addCostBtnText: {
         color: '#FFF',
         fontSize: 14,
-        fontWeight: '600',
+        fontFamily: FONT.semibold,
     },
     noCosts: {
         textAlign: 'center',
-        fontSize: 15,
+        fontFamily: FONT.regular, fontSize: 15,
         marginTop: 8,
-        fontStyle: 'italic',
     },
     costList: {
         gap: 8,
@@ -418,9 +390,7 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'space-between',
         paddingVertical: 14,
-        paddingHorizontal: 16,
-        borderRadius: 14,
-        borderWidth: 1,
+        borderBottomWidth: 1,
     },
     costItemLeft: {
         flex: 1,
@@ -431,11 +401,11 @@ const styles = StyleSheet.create({
     },
     costItemDesc: {
         fontSize: 16,
-        fontWeight: '500',
+        fontFamily: FONT.medium,
     },
     costItemAmount: {
         fontSize: 16,
-        fontWeight: '700',
+        fontFamily: FONT.semibold,
     },
     deleteCostBtn: {
         padding: 6,
@@ -453,19 +423,19 @@ const styles = StyleSheet.create({
     progressDot: {
         width: 24,
         height: 6,
-        borderRadius: 3,
+        borderRadius: RADIUS.icon,
     },
     button: {
         flexDirection: 'row',
-        height: 56,
-        borderRadius: 16,
+        height: 52,
+        borderRadius: RADIUS.card,
         justifyContent: 'center',
         alignItems: 'center',
     },
     buttonText: {
         color: '#FFFFFF',
-        fontSize: 18,
-        fontWeight: '600',
+        fontSize: 16,
+        fontFamily: FONT.semibold,
     },
     step4Buttons: {
         gap: 12,
@@ -476,6 +446,6 @@ const styles = StyleSheet.create({
     },
     skipText: {
         fontSize: 16,
-        fontWeight: '500',
+        fontFamily: FONT.medium,
     },
 });

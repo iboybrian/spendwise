@@ -60,6 +60,16 @@ This is separate from `weekly_budget`, which only limits spending. `users.salary
 
 `fetchExpenses` pages through all rows because PostgREST silently caps a response at 1000.
 
+### Queue and offline web app
+
+Rules the queue depends on, all in [lib/data.ts](lib/data.ts) and [lib/sync.ts](lib/sync.ts): a row with queued changes sends its next change through the queue too (`canSend`), a fetch keeps the local copy of queued rows (`mergeQueued`), nothing is replayed without a session (Supabase reports no error for an update that RLS turned into zero rows), and a duplicate-key error on insert means it had already arrived.
+
+[public/sw.js](public/sw.js) stores the page, its script and the fonts so the web app opens without a connection after one online visit. Pages are network first, so a deployment shows on the next load. It never touches Supabase requests. It is only registered in production builds.
+
+### Starting offline
+
+An expired token can't refresh without a connection, and `supabase.auth.getSession()` then says there is no session even though it is still stored. [app/_layout.tsx](app/_layout.tsx) falls back to `getStoredSession()` ([lib/supabase.ts](lib/supabase.ts)) so the user stays in with the local data; a refresh the server rejects deletes the stored session and still ends at login. `getLocalProfile(userId)` must keep checking the id: local data survives a logout, so another account on the same device would otherwise see it.
+
 ### Routing & auth flow
 
 [app/_layout.tsx](app/_layout.tsx) is the root: initializes the local DB, starts the connectivity listener, subscribes to Supabase auth state, handles deep links (Supabase email-confirmation tokens arrive as `#access_token=...` hash fragments), and enforces the navigation guard:
@@ -86,4 +96,4 @@ User language is persisted on the `users.language` column (default `es`). `useSt
 - If a package isn't in package.json, ask before installing.
 - Do not modify `.env` or `app.json` without being asked.
 - Do not delete files without explicit permission.
-- Styling is plain React Native StyleSheet with light/dark support (`useColorScheme` hook); primary color is deep indigo (`#4F46E5`).
+- Styling is plain React Native StyleSheet with light/dark support. Colors, fonts (Poppins, one family per weight, never with `fontWeight`), radii and shadow come from [lib/theme.ts](lib/theme.ts) (`useTheme()`); don't hardcode a palette in a screen. Shared pieces: [components/screen.tsx](components/screen.tsx) (indigo header + rounded sheet), [components/field.tsx](components/field.tsx) (text input), [components/hero-card.tsx](components/hero-card.tsx) (dark balance card) and [components/spot.tsx](components/spot.tsx) (icon on a circle).

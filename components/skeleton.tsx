@@ -16,11 +16,11 @@ export function Skeleton({ style, color }: { style?: ViewStyle; color: string })
 }
 
 /** Stand-in for an expense list: icon square + two text lines + amount. */
-export function SkeletonRows({ count = 3, color, rowColor }: { count?: number; color: string; rowColor: string }) {
+export function SkeletonRows({ count = 3, color }: { count?: number; color: string }) {
   return (
     <>
       {Array.from({ length: count }, (_, i) => (
-        <View key={i} style={[styles.row, { backgroundColor: rowColor }]}>
+        <View key={i} style={styles.row}>
           <Skeleton color={color} style={styles.icon} />
           <View style={{ flex: 1, gap: 8 }}>
             <Skeleton color={color} style={{ height: 14, width: '60%', borderRadius: 7 }} />
@@ -34,6 +34,6 @@ export function SkeletonRows({ count = 3, color, rowColor }: { count?: number; c
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 16, padding: 16, borderRadius: 20, marginBottom: 12 },
-  icon: { width: 48, height: 48, borderRadius: 16 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 },
+  icon: { width: 40, height: 40, borderRadius: 10 },
 })

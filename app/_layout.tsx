@@ -3,27 +3,37 @@ import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import 'react-native-reanimated';
 import { useEffect, useCallback, useRef } from 'react';
-import { Platform } from 'react-native';
+import { useFonts } from 'expo-font';
+import { AppState, Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import * as Linking from 'expo-linking';
-import { supabase } from '@/lib/supabase';
+import { getStoredSession, supabase } from '@/lib/supabase';
 import { useStore } from '@/store/useStore';
-import { useColorScheme } from '@/hooks/use-color-scheme';
-import { initDatabase } from '@/lib/database';
+import { useTheme } from '@/lib/theme';
+import { getPendingChangesCount, initDatabase } from '@/lib/database';
 import { fetchProfile as loadProfile } from '@/lib/data';
-import { startConnectivityListener, stopConnectivityListener } from '@/lib/connectivity';
+import { checkIsOnline, startConnectivityListener, stopConnectivityListener } from '@/lib/connectivity';
+import { registerServiceWorker } from '@/lib/service-worker';
 import { syncPendingChanges } from '@/lib/sync';
 import { ConnectionBanner } from '@/components/connection-banner';
 import '@/lib/i18n';
 
 export default function RootLayout() {
-  const colorScheme = useColorScheme();
+  const c = useTheme();
   const session = useStore((s) => s.session);
   const profile = useStore((s) => s.profile);
   const isInitialized = useStore((s) => s.isInitialized);
   const setSession = useStore((s) => s.setSession);
   const setProfile = useStore((s) => s.setProfile);
   const setInitialized = useStore((s) => s.setInitialized);
+  const [fontsLoaded, fontError] = useFonts({
+    'Poppins-Regular': require('@/assets/fonts/Poppins-Regular.ttf'),
+    'Poppins-Medium': require('@/assets/fonts/Poppins-Medium.ttf'),
+    'Poppins-SemiBold': require('@/assets/fonts/Poppins-SemiBold.ttf'),
+  });
+  // Web swaps the font in when it arrives; native can't restyle text already drawn.
+  // A font that fails to load must never keep the app from opening.
+  const fontsReady = Platform.OS === 'web' || fontsLoaded || !!fontError;
   const router = useRouter();
   const segments = useSegments();
 
@@ -56,27 +66,42 @@ export default function RootLayout() {
     // Initialize local database
     initDatabase().catch(e => console.warn('DB init error:', e));
 
+    registerServiceWorker();
+    getPendingChangesCount().then(useStore.getState().setPendingChangesCount).catch(() => {});
+
     // Start connectivity listener
     startConnectivityListener();
 
-    // Initial session load
-    supabase.auth.getSession().then(({ data: { session } }) => {
+    // Offline, open right away with what is on the device.
+    (async () => {
+      if (await checkIsOnline()) return;
+      const stored = await getStoredSession();
+      if (!stored) return;
+      setSession(stored);
+      fetchProfile(stored.user.id);
+    })();
+
+    // Initial session load. It can also reject: during a long refresh, another
+    // caller may take supabase-js's lock away from it.
+    supabase.auth.getSession().catch(() => ({ data: { session: null } })).then(async ({ data }) => {
+      const session = data.session ?? await getStoredSession();
       setSession(session);
-      if (session) {
-        fetchProfile(session.user.id);
+      if (session) fetchProfile(session.user.id);
+      if (data.session) {
         // Drain whatever a previous session left queued. The subscription below
         // only fires on an offline→online edge, so a queue built up offline and
         // then reopened while online would otherwise never replay — leaving the
         // server row stale (e.g. onboarding_completed still false).
         syncPendingChanges().catch(e => console.warn('Startup sync error:', e));
-      } else {
+      } else if (!session) {
         setInitialized(true);
       }
     });
 
     // Listen for auth state changes
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (_event, session) => {
+      async (event, current) => {
+        const session = current ?? (event === 'INITIAL_SESSION' ? await getStoredSession() : null);
         setSession(session);
         if (session) {
           fetchProfile(session.user.id);
@@ -100,7 +125,14 @@ export default function RootLayout() {
         syncPendingChanges().catch(e => console.warn('Sync on reconnect error:', e))
       }
     })
-    return unsub
+    // Also on return to the app: a send can fail with the connection "on", and
+    // then no offline→online edge comes to retry it.
+    const appState = AppState.addEventListener('change', (state) => {
+      if (state === 'active' && useStore.getState().isOnline) {
+        syncPendingChanges().catch(e => console.warn('Sync on resume error:', e))
+      }
+    })
+    return () => { unsub(); appState.remove() }
   }, [])
 
   // Deep link handler for Supabase email confirmation & magic links
@@ -153,7 +185,7 @@ export default function RootLayout() {
   const lastRedirect = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!isInitialized) return;
+    if (!isInitialized || !fontsReady) return;
 
     const inAuthGroup = segments[0] === '(auth)';
     const inOnboarding = segments[0] === '(onboarding)';
@@ -176,11 +208,16 @@ export default function RootLayout() {
     if (lastRedirect.current === target) return;
     lastRedirect.current = target;
     router.replace(target as any);
-  }, [isInitialized, session, profile, segments]);
+  }, [isInitialized, fontsReady, session, profile, segments]);
+
+  if (!fontsReady) return null;
+
+  const base = c.isDark ? DarkTheme : DefaultTheme;
+  const navTheme = { ...base, colors: { ...base.colors, primary: c.accent, background: c.bg, card: c.card, text: c.text, border: c.border } };
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+    <ThemeProvider value={navTheme}>
       <ConnectionBanner />
       <Stack screenOptions={{ headerShown: false, animation: Platform.OS === 'web' ? 'none' : 'default' }}>
         <Stack.Screen name="(auth)" />

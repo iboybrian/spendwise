@@ -21,11 +21,15 @@ import { canDictate, listen, speechLang, parseAmount } from '@/lib/speech';
 import { toLocalDateStr, startOfWeek } from '@/lib/dates';
 import {
   Plus, Coffee, Car, Film, Heart, ShoppingBag,
-  Home as HomeIcon, Book, Package, X, ChevronDown, ChevronRight, Check, Mic
+  Home as HomeIcon, Book, Package, X, ChevronDown, ChevronRight, Check, Mic, Wallet
 } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
-import { useColorScheme } from '@/hooks/use-color-scheme';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useIsFocused } from '@react-navigation/native';
+import { StatusBar } from 'expo-status-bar';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Field } from '@/components/field';
+import { HeroCard } from '@/components/hero-card';
+import { FONT, HERO, RADIUS, cardShadow, useTheme } from '@/lib/theme';
 import { MotiView } from 'moti';
 import Animated, {
   useSharedValue, useAnimatedStyle, withSpring, interpolate, useReducedMotion
@@ -50,16 +54,16 @@ const COLOR_PRESETS = [
   '#06B6D4', '#E11D48', '#84CC16', '#F43F5E', '#0EA5E9',
 ];
 
-const getCategoryIcon = (category: string, color: string) => {
+const getCategoryIcon = (category: string, color: string, size = 24) => {
   switch (category) {
-    case 'Food': return <Coffee color={color} size={24} />;
-    case 'Transport': return <Car color={color} size={24} />;
-    case 'Entertainment': return <Film color={color} size={24} />;
-    case 'Health': return <Heart color={color} size={24} />;
-    case 'Shopping': return <ShoppingBag color={color} size={24} />;
-    case 'Home': return <HomeIcon color={color} size={24} />;
-    case 'Education': return <Book color={color} size={24} />;
-    default: return <Package color={color} size={24} />;
+    case 'Food': return <Coffee color={color} size={size} />;
+    case 'Transport': return <Car color={color} size={size} />;
+    case 'Entertainment': return <Film color={color} size={size} />;
+    case 'Health': return <Heart color={color} size={size} />;
+    case 'Shopping': return <ShoppingBag color={color} size={size} />;
+    case 'Home': return <HomeIcon color={color} size={size} />;
+    case 'Education': return <Book color={color} size={size} />;
+    default: return <Package color={color} size={size} />;
   }
 };
 
@@ -90,7 +94,9 @@ function AnimatedPressable({ children, style, onPress, disabled, ...rest }: any)
 export default function HomeScreen() {
   const { profile } = useStore();
   const router = useRouter();
-  const colorScheme = useColorScheme();
+  const c = useTheme();
+  const insets = useSafeAreaInsets();
+  const isFocused = useIsFocused();
 
   // null until the first load (cache or network) lands; drives the skeleton.
   const [allExpenses, setAllExpenses] = useState<any[] | null>(null);
@@ -174,11 +180,11 @@ export default function HomeScreen() {
       return (
       <>
           <TouchableOpacity
-              style={[styles.modalInput, styles.categoryDropdown, { backgroundColor: inputBgColor, borderColor }]}
+              style={[styles.modalInput, styles.categoryDropdown, { backgroundColor: inputBgColor, borderColor: c.inputBorder }]}
               onPress={() => setShow(!show)}
           >
               <View style={styles.categoryDropdownRow}>
-                  {getCategoryIcon(value, primaryColor)}
+                  {getCategoryIcon(value, c.accent)}
                   <Text style={[styles.categoryDropdownText, { color: textColor }]}>{t(`categories.${value.toLowerCase()}`, { defaultValue: value })}</Text>
               </View>
               <ChevronDown color={secondaryText} size={20} />
@@ -189,14 +195,14 @@ export default function HomeScreen() {
                       {allCats.map(cat => (
                           <TouchableOpacity
                               key={cat}
-                              style={[styles.pickerItem, value === cat && { backgroundColor: isDark ? '#2D2D44' : '#E0E7FF' }]}
+                              style={[styles.pickerItem, value === cat && { backgroundColor: c.soft }]}
                               onPress={() => { onChange(cat); setShow(false); setShowAddCustomCat(false); }}
                           >
                               <View style={styles.categoryDropdownRow}>
-                                  {getCategoryIcon(cat, value === cat ? primaryColor : secondaryText)}
-                                  <Text style={[styles.pickerItemText, { color: value === cat ? primaryColor : textColor }]}>{t(`categories.${cat.toLowerCase()}`, { defaultValue: cat })}</Text>
+                                  {getCategoryIcon(cat, value === cat ? c.accent : secondaryText)}
+                                  <Text style={[styles.pickerItemText, { color: value === cat ? c.accent : textColor }]}>{t(`categories.${cat.toLowerCase()}`, { defaultValue: cat })}</Text>
                               </View>
-                              {value === cat && <Check color={primaryColor} size={16} />}
+                              {value === cat && <Check color={c.accent} size={16} />}
                           </TouchableOpacity>
                       ))}
                       {!showAddCustomCat ? (
@@ -205,14 +211,14 @@ export default function HomeScreen() {
                               onPress={() => setShowAddCustomCat(true)}
                           >
                               <View style={styles.categoryDropdownRow}>
-                                  <Plus color={primaryColor} size={20} />
-                                  <Text style={[styles.pickerItemText, { color: primaryColor }]}>{t('common.addCustom', { defaultValue: 'Agregar Personalizado'})}</Text>
+                                  <Plus color={c.accent} size={20} />
+                                  <Text style={[styles.pickerItemText, { color: c.accent }]}>{t('common.addCustom', { defaultValue: 'Agregar Personalizado'})}</Text>
                               </View>
                           </TouchableOpacity>
                       ) : (
                           <View style={[styles.pickerItem, { flexDirection: 'column', alignItems: 'stretch', marginTop: 8, borderTopWidth: 1, borderTopColor: borderColor }]}>
                               <TextInput
-                                  style={{ color: textColor, height: 40, borderWidth: 1, borderColor, borderRadius: 8, paddingHorizontal: 8, marginBottom: 8 }}
+                                  style={{ color: textColor, fontFamily: FONT.regular, height: 40, borderWidth: 1, borderColor, borderRadius: 8, paddingHorizontal: 8, marginBottom: 8 }}
                                   placeholder={t('common.newCategory', { defaultValue: 'Nueva Categoría' })}
                                   placeholderTextColor={secondaryText}
                                   value={customCatInput}
@@ -238,8 +244,8 @@ export default function HomeScreen() {
                                       />
                                   ))}
                               </View>
-                              <TouchableOpacity style={{ backgroundColor: primaryColor, borderRadius: 8, padding: 8, alignItems: 'center' }} onPress={handleAddCustomCategory}>
-                                  <Text style={{ color: '#fff', fontWeight: 'bold' }}>{t('common.save')}</Text>
+                              <TouchableOpacity style={{ backgroundColor: c.primary, borderRadius: RADIUS.icon, padding: 10, alignItems: 'center' }} onPress={handleAddCustomCategory}>
+                                  <Text style={{ color: '#fff', fontFamily: FONT.semibold }}>{t('common.save')}</Text>
                               </TouchableOpacity>
                           </View>
                       )}
@@ -251,15 +257,11 @@ export default function HomeScreen() {
   };
 
   const { t, i18n } = useTranslation();
-  const isDark = colorScheme === 'dark';
-  const bgColor = isDark ? '#121212' : '#F9FAFB';
-  const cardBg = isDark ? '#1E1E1E' : '#FFFFFF';
-  const textColor = isDark ? '#FFFFFF' : '#111827';
-  const secondaryText = isDark ? '#9CA3AF' : '#6B7280';
-  const primaryColor = '#4F46E5';
-  const inputBgColor = isDark ? '#2D2D44' : '#F3F4F6';
-  const borderColor = isDark ? '#333333' : '#E0E0E0';
-  const modalBg = isDark ? '#1A1A2E' : '#FFFFFF';
+  const cardBg = c.card;
+  const textColor = c.text;
+  const secondaryText = c.muted;
+  const inputBgColor = c.card;
+  const borderColor = c.border;
 
   const fetchDashboardData = useCallback(async () => {
     if (!profile?.id) return;
@@ -445,55 +447,49 @@ export default function HomeScreen() {
   const dateString = new Date().toLocaleDateString(appLocale(), { weekday: 'long', month: 'long', day: 'numeric' });
 
   return (
-    <View style={[styles.container, { backgroundColor: bgColor }]}>
+    <View style={[styles.container, { backgroundColor: c.header }]}>
+      {isFocused && <StatusBar style="light" />}
+
+      <View style={[styles.header, { paddingTop: insets.top + 24 }]}>
+        <View style={{ flexShrink: 1 }}>
+          <Text style={styles.greeting} numberOfLines={1}>{t('home.greeting', { name: firstName })}</Text>
+          <Text style={[styles.date, { color: c.onHeaderMuted }]}>{dateString}</Text>
+        </View>
+        <AnimatedPressable
+          style={styles.summaryButton}
+          onPress={() => router.push('/weekly-summary')}
+          accessibilityRole="button"
+          accessibilityLabel={t('summary.title')}
+        >
+          <Book color="#FFF" size={22} />
+        </AnimatedPressable>
+      </View>
+
+      <View style={[styles.sheet, { backgroundColor: c.bg }]}>
       <ScrollView
         contentContainerStyle={styles.scrollContent}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={primaryColor} colors={[primaryColor]} />}
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.accent} colors={[c.primary]} />}
       >
 
-        {/* ─── Header with fade-in ─── */}
-        <MotiView
-          from={{ opacity: 0, translateY: -10 }}
-          animate={{ opacity: 1, translateY: 0 }}
-          transition={timing(250)}
-          style={styles.header}
-        >
-          <View style={{ flexShrink: 1 }}>
-            <Text style={[styles.greeting, { color: textColor }]} numberOfLines={1}>
-              {t('home.greeting', { name: firstName })}
-            </Text>
-            <Text style={[styles.date, { color: secondaryText }]}>{dateString}</Text>
-          </View>
-          <AnimatedPressable
-            style={[styles.summaryButton, { backgroundColor: isDark ? '#333' : '#E0E7FF' }]}
-            onPress={() => router.push('/weekly-summary')}
-          >
-            <Book color={primaryColor} size={24} />
-          </AnimatedPressable>
-        </MotiView>
-
-        {/* ─── Budget Card with slide-in ─── */}
+        {/* ─── Hero: the week against its budget ─── */}
         <MotiView
           from={{ opacity: 0, translateY: 20 }}
           animate={{ opacity: 1, translateY: 0 }}
           transition={timing(250, 50)}
         >
-          <View style={[styles.card, { backgroundColor: cardBg }]}>
-            <Text style={[styles.cardTitle, { color: secondaryText }]}>{t('home.weeklyBudget')}</Text>
+          <HeroCard>
+            <Text style={styles.heroTitle}>{t('home.weeklyBudget')}</Text>
             <View style={styles.budgetRow}>
               <Text
-                style={[styles.budgetAmount, { color: isOverBudget ? '#EF4444' : textColor }]}
+                style={[styles.budgetAmount, isOverBudget && { color: HERO.negative }]}
                 numberOfLines={1}
                 adjustsFontSizeToFit
               >
                 {formatCurrency(weeklySpent)}
               </Text>
-              <Text
-                style={[styles.budgetTotal, { color: secondaryText }]}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-              >
-                {' '}/ {formatCurrency(currentBudget)}
+              <Text style={styles.budgetTotal} numberOfLines={1} adjustsFontSizeToFit>
+                / {formatCurrency(currentBudget)}
               </Text>
             </View>
 
@@ -531,7 +527,7 @@ export default function HomeScreen() {
                   </View>
                   <Text style={[
                     styles.progressText,
-                    { color: isOverBudget ? '#EF4444' : secondaryText, fontWeight: isOverBudget ? '700' : '400' }
+                    isOverBudget && { color: HERO.negative, fontFamily: FONT.semibold },
                   ]}>
                     {bar.label}
                   </Text>
@@ -545,14 +541,14 @@ export default function HomeScreen() {
                 {Object.entries(categoryBreakdown).map(([cat, amount]) => (
                   <View key={cat} style={styles.legendItem}>
                     <View style={[styles.legendDot, { backgroundColor: getCatColor(cat) }]} />
-                    <Text style={[styles.legendText, { color: secondaryText }]}>
+                    <Text style={styles.legendText}>
                       {categoryLabel(cat)} {formatCurrency(amount)}
                     </Text>
                   </View>
                 ))}
               </View>
             )}
-          </View>
+          </HeroCard>
         </MotiView>
 
         {/* ─── Today's Spent (animated) ─── */}
@@ -572,7 +568,7 @@ export default function HomeScreen() {
             <View style={[styles.metricCard, { backgroundColor: cardBg }]}>
               <Text style={[styles.metricLabel, { color: secondaryText }]}>{t('home.leftPerDay')}</Text>
               <Text
-                style={[styles.metricValue, { color: leftPerDay > 0 ? '#059669' : '#EF4444' }]}
+                style={[styles.metricValue, { color: leftPerDay > 0 ? c.positive : c.negative }]}
                 numberOfLines={1}
                 adjustsFontSizeToFit
               >
@@ -589,18 +585,21 @@ export default function HomeScreen() {
             onPress={() => router.push('/balance')}
             accessibilityRole="button"
           >
+            <View style={[styles.iconBox, { backgroundColor: c.primary }]}>
+              <Wallet color="#FFF" size={20} />
+            </View>
             <View style={{ flex: 1 }}>
               <Text style={[styles.metricLabel, { color: secondaryText }]}>{t('balance.title')}</Text>
               {month.income > 0 ? (
                 <Text
-                  style={[styles.metricValue, { color: month.balance >= 0 ? '#059669' : '#EF4444' }]}
+                  style={[styles.metricValue, { color: month.balance >= 0 ? c.positive : c.negative }]}
                   numberOfLines={1}
                   adjustsFontSizeToFit
                 >
                   {month.balance >= 0 ? '+' : '-'}{formatCurrency(Math.abs(month.balance))}
                 </Text>
               ) : (
-                <Text style={[styles.balanceHint, { color: primaryColor }]}>{t('balance.homeHint')}</Text>
+                <Text style={[styles.balanceHint, { color: c.accent }]}>{t('balance.homeHint')}</Text>
               )}
             </View>
             <ChevronRight color={secondaryText} size={20} />
@@ -612,12 +611,12 @@ export default function HomeScreen() {
           <View style={styles.recentHeader}>
             <Text style={[styles.sectionTitle, { color: textColor }]}>{t('home.recentExpenses')}</Text>
             <AnimatedPressable onPress={() => router.push('/(tabs)/expenses')}>
-              <Text style={{ color: primaryColor, fontWeight: '600' }}>{t('home.seeAll')}</Text>
+              <Text style={[styles.seeAll, { color: c.accent }]}>{t('home.seeAll')}</Text>
             </AnimatedPressable>
           </View>
 
           {loading ? (
-            <SkeletonRows color={isDark ? '#2A2A2A' : '#E5E7EB'} rowColor={cardBg} />
+            <SkeletonRows color={c.skeleton} />
           ) : expenses.length === 0 ? (
             <MotiView
               from={{ opacity: 0 }}
@@ -637,11 +636,11 @@ export default function HomeScreen() {
                 transition={timing(250, index * 40)}
               >
                 <AnimatedPressable
-                  style={[styles.expenseItem, { backgroundColor: cardBg }]}
+                  style={[styles.expenseItem, { borderBottomColor: borderColor, borderBottomWidth: index < expenses.length - 1 ? 1 : 0 }]}
                   onPress={() => router.push('/(tabs)/expenses')}
                 >
-                  <View style={[styles.iconBox, { backgroundColor: getCatColor(expense.category) + (isDark ? '33' : '1F') }]}>
-                    {getCategoryIcon(expense.category, getCatColor(expense.category))}
+                  <View style={[styles.iconBox, { backgroundColor: getCatColor(expense.category) }]}>
+                    {getCategoryIcon(expense.category, '#FFF', 20)}
                   </View>
                   <View style={styles.expenseInfo}>
                     <Text style={[styles.expenseTitle, { color: textColor }]} numberOfLines={1}>
@@ -661,6 +660,7 @@ export default function HomeScreen() {
         </View>
 
       </ScrollView>
+      </View>
 
       {/* ─── Animated FAB ─── */}
       <MotiView
@@ -670,7 +670,7 @@ export default function HomeScreen() {
         style={styles.fabContainer}
       >
         <AnimatedPressable
-          style={[styles.fab, { backgroundColor: primaryColor }]}
+          style={[styles.fab, { backgroundColor: c.primary }]}
           onPress={() => setShowQuickAdd(true)}
         >
           <Plus color="#FFF" size={32} />
@@ -683,12 +683,12 @@ export default function HomeScreen() {
             <Text style={[styles.micHint, { backgroundColor: cardBg, color: textColor }]}>{dictationHint}</Text>
           )}
           <AnimatedPressable
-            style={[styles.micFab, { backgroundColor: listening ? '#EF4444' : cardBg }]}
+            style={[styles.micFab, { backgroundColor: listening ? c.negative : c.soft }]}
             onPress={handleDictate}
             disabled={listening}
             accessibilityLabel={t('dictation.button')}
           >
-            {listening ? <ActivityIndicator color="#FFF" /> : <Mic color={primaryColor} size={24} />}
+            {listening ? <ActivityIndicator color="#FFF" /> : <Mic color={c.accent} size={24} />}
           </AnimatedPressable>
         </View>
       )}
@@ -705,7 +705,7 @@ export default function HomeScreen() {
             behavior={Platform.OS === 'ios' ? 'padding' : undefined}
             style={styles.modalCenter}
           >
-            <Pressable style={[styles.modalCard, { backgroundColor: modalBg }]} onPress={() => {}}>
+            <Pressable style={[styles.modalCard, { backgroundColor: c.card }]} onPress={() => {}}>
               {/* Header */}
               <View style={styles.modalHeader}>
                 <Text style={[styles.modalTitle, { color: textColor }]}>{t('home.quickExpense')}</Text>
@@ -719,36 +719,26 @@ export default function HomeScreen() {
 
               {/* Amount */}
               <Text style={[styles.fieldLabel, { color: secondaryText }]}>{t('common.amount')}</Text>
-              <View style={[styles.modalInput, { backgroundColor: inputBgColor, borderColor }]}>
-                <Text style={[styles.currencyPrefix, { color: secondaryText }]}>
-                  {CURRENCY_SYMBOLS[profile?.currency || 'USD'] || '$'}
-                </Text>
-                <TextInput
-                  style={[styles.modalTextInput, { color: textColor }]}
-                  placeholder="0.00"
-                  placeholderTextColor={secondaryText}
-                  value={quickAmount}
-                  onChangeText={(text) => {
-                    const filtered = text.replace(/[^0-9.]/g, '');
-                    if (filtered.split('.').length <= 2) setQuickAmount(filtered);
-                  }}
-                  keyboardType="decimal-pad"
-                  autoFocus={!quickAmount}
-                />
-              </View>
+              <Field
+                left={<Text style={[styles.currencyPrefix, { color: secondaryText }]}>{CURRENCY_SYMBOLS[profile?.currency || 'USD'] || '$'}</Text>}
+                placeholder="0.00"
+                value={quickAmount}
+                onChangeText={(text) => {
+                  const filtered = text.replace(/[^0-9.]/g, '');
+                  if (filtered.split('.').length <= 2) setQuickAmount(filtered);
+                }}
+                keyboardType="decimal-pad"
+                autoFocus={!quickAmount}
+              />
 
               {/* Description */}
               <Text style={[styles.fieldLabel, { color: secondaryText }]}>{t('common.description')}</Text>
-              <View style={[styles.modalInput, { backgroundColor: inputBgColor, borderColor }]}>
-                <TextInput
-                  style={[styles.modalTextInput, { color: textColor }]}
-                  placeholder="e.g. Coffee"
-                  placeholderTextColor={secondaryText}
-                  value={quickDescription}
-                  onChangeText={setQuickDescription}
-                  onBlur={handleDescriptionBlur}
-                />
-              </View>
+              <Field
+                placeholder="e.g. Coffee"
+                value={quickDescription}
+                onChangeText={setQuickDescription}
+                onBlur={handleDescriptionBlur}
+              />
 
               {/* Category Dropdown */}
               <Text style={[styles.fieldLabel, { color: secondaryText }]}>{t('common.category')}</Text>
@@ -756,7 +746,7 @@ export default function HomeScreen() {
 
               {/* Save Button */}
               <AnimatedPressable
-                style={[styles.modalSaveButton, { backgroundColor: primaryColor, opacity: isSaving ? 0.7 : 1 }]}
+                style={[styles.modalSaveButton, { backgroundColor: c.primary, opacity: isSaving ? 0.7 : 1 }]}
                 onPress={handleQuickSave}
                 disabled={isSaving}
               >
@@ -776,106 +766,90 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  scrollContent: { padding: 24, paddingTop: 60, paddingBottom: 100 },
   header: {
-    flexDirection: 'row', justifyContent: 'space-between',
-    alignItems: 'center', marginBottom: 24,
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    paddingHorizontal: 24, paddingBottom: 24, gap: 12,
   },
   summaryButton: {
-    width: 48, height: 48, borderRadius: 24,
+    width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.16)',
     justifyContent: 'center', alignItems: 'center',
   },
-  greeting: { fontSize: 28, fontWeight: '800' },
-  date: { fontSize: 16, marginTop: 4 },
-  card: {
-    padding: 24, borderRadius: 24, marginBottom: 16,
-    shadowColor: '#000', shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05, shadowRadius: 8, elevation: 2,
-  },
-  cardTitle: { fontSize: 14, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 1 },
-  budgetRow: {
-    flexDirection: 'row', alignItems: 'baseline', marginTop: 8, marginBottom: 16,
-    flexShrink: 1,
-  },
-  budgetAmount: { fontSize: 34, fontWeight: '800', flexShrink: 1, minWidth: 0 },
-  budgetTotal: { fontSize: 16, fontWeight: '600', flexShrink: 1, minWidth: 0 },
-  progressBarBg: { height: 14, backgroundColor: '#E5E7EB', borderRadius: 7, overflow: 'hidden', flexDirection: 'row' },
+  greeting: { fontFamily: FONT.semibold, fontSize: 22, lineHeight: 30, color: '#FFF' },
+  date: { fontFamily: FONT.regular, fontSize: 14, lineHeight: 20 },
+  sheet: { flex: 1, borderTopLeftRadius: RADIUS.sheet, borderTopRightRadius: RADIUS.sheet, overflow: 'hidden' },
+  scrollContent: { padding: 24, paddingBottom: 170 },
+
+  heroTitle: { fontFamily: FONT.medium, fontSize: 14, lineHeight: 20, color: HERO.muted },
+  budgetRow: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 8, marginTop: 20, marginBottom: 12 },
+  budgetAmount: { fontFamily: FONT.semibold, fontSize: 30, lineHeight: 40, color: HERO.text, flexShrink: 1, minWidth: 0 },
+  budgetTotal: { fontFamily: FONT.regular, fontSize: 15, lineHeight: 22, color: HERO.muted, flexShrink: 1, minWidth: 0 },
+  progressBarBg: { height: 10, backgroundColor: 'rgba(255,255,255,0.22)', borderRadius: 5, overflow: 'hidden', flexDirection: 'row' },
   progressSegment: { height: '100%' },
-  progressText: { marginTop: 12, fontSize: 14 },
-  legendContainer: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 14, gap: 8 },
+  progressText: { fontFamily: FONT.regular, marginTop: 8, fontSize: 13, lineHeight: 18, color: HERO.muted },
+  legendContainer: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 12, columnGap: 14, rowGap: 6 },
   legendItem: { flexDirection: 'row', alignItems: 'center' },
-  legendDot: { width: 10, height: 10, borderRadius: 5, marginRight: 4 },
-  legendText: { fontSize: 12, fontWeight: '500' },
-  metricsRow: { flexDirection: 'row', gap: 12, marginBottom: 16 },
+  legendDot: { width: 10, height: 10, borderRadius: 5, marginRight: 6, borderWidth: 1, borderColor: 'rgba(255,255,255,0.7)' },
+  legendText: { fontFamily: FONT.medium, fontSize: 12, lineHeight: 16, color: HERO.text },
+
+  // Cards sit side by side and stack when an amount needs the full width.
+  metricsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, marginBottom: 16 },
+  metricCard: { flexGrow: 1, minWidth: '45%', padding: 16, borderRadius: RADIUS.card, ...cardShadow },
+  metricLabel: { fontFamily: FONT.medium, fontSize: 13, lineHeight: 18, marginBottom: 2 },
+  metricValue: { fontFamily: FONT.semibold, fontSize: 20, lineHeight: 28 },
   balanceCard: {
-    flexDirection: 'row', alignItems: 'center', padding: 20, borderRadius: 20, marginBottom: 24,
-    shadowColor: '#000', shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05, shadowRadius: 8, elevation: 2,
+    flexDirection: 'row', alignItems: 'center', padding: 16, borderRadius: RADIUS.card, marginBottom: 24, ...cardShadow,
   },
-  balanceHint: { fontSize: 16, fontWeight: '600' },
-  metricCard: {
-    flex: 1, padding: 20, borderRadius: 20,
-    shadowColor: '#000', shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05, shadowRadius: 8, elevation: 2,
+  balanceHint: { fontFamily: FONT.medium, fontSize: 15, lineHeight: 22 },
+
+  recentSection: { marginTop: 4 },
+  recentHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
+  sectionTitle: { fontFamily: FONT.semibold, fontSize: 18, lineHeight: 26 },
+  seeAll: { fontFamily: FONT.medium, fontSize: 14, lineHeight: 20, paddingVertical: 10 },
+  emptyState: { padding: 32, borderRadius: RADIUS.card, alignItems: 'center', ...cardShadow },
+  emptyText: { fontFamily: FONT.regular, fontSize: 15, lineHeight: 22, textAlign: 'center' },
+  expenseItem: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14 },
+  iconBox: {
+    width: 40, height: 40, borderRadius: RADIUS.icon, justifyContent: 'center', alignItems: 'center', marginRight: 12,
   },
-  metricLabel: { fontSize: 14, fontWeight: '500', marginBottom: 4 },
-  metricValue: { fontSize: 24, fontWeight: '700' },
-  recentSection: { marginTop: 8 },
-  recentHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
-  sectionTitle: { fontSize: 20, fontWeight: '700' },
-  emptyState: { padding: 32, borderRadius: 20, alignItems: 'center' },
-  emptyText: { fontSize: 16 },
-  expenseItem: {
-    flexDirection: 'row', alignItems: 'center', padding: 16, borderRadius: 20,
-    marginBottom: 12, shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.03, shadowRadius: 4, elevation: 1,
-  },
-  iconBox: { width: 48, height: 48, borderRadius: 16, justifyContent: 'center', alignItems: 'center', marginRight: 16 },
-  expenseInfo: { flex: 1 },
-  expenseTitle: { fontSize: 16, fontWeight: '600', marginBottom: 4 },
-  expenseCategory: { fontSize: 14 },
-  expenseAmount: { fontSize: 18, fontWeight: '700', flexShrink: 1, minWidth: 0 },
+  expenseInfo: { flex: 1, marginRight: 8 },
+  expenseTitle: { fontFamily: FONT.medium, fontSize: 16, lineHeight: 24 },
+  expenseCategory: { fontFamily: FONT.regular, fontSize: 12, lineHeight: 16 },
+  expenseAmount: { fontFamily: FONT.semibold, fontSize: 16, lineHeight: 24, flexShrink: 1, minWidth: 0 },
+
   fabContainer: { position: 'absolute', bottom: 24, right: 24 },
-  micFabContainer: { position: 'absolute', bottom: 100, right: 30 },
+  micFabContainer: { position: 'absolute', bottom: 96, right: 28 },
   micHint: {
-    position: 'absolute', right: 0, bottom: 62, width: 220,
-    padding: 10, borderRadius: 12, fontSize: 13, overflow: 'hidden',
+    position: 'absolute', right: 0, bottom: 62, width: 220, fontFamily: FONT.regular,
+    padding: 10, borderRadius: RADIUS.icon, fontSize: 13, overflow: 'hidden',
   },
   micFab: {
-    width: 52, height: 52, borderRadius: 26,
-    justifyContent: 'center', alignItems: 'center',
-    shadowColor: '#000', shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15, shadowRadius: 10, elevation: 6,
+    width: 52, height: 52, borderRadius: 26, justifyContent: 'center', alignItems: 'center',
+    ...cardShadow, shadowOpacity: 0.2, elevation: 6,
   },
   fab: {
-    width: 64, height: 64, borderRadius: 32,
-    justifyContent: 'center', alignItems: 'center',
-    shadowColor: '#4F46E5', shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.4, shadowRadius: 16, elevation: 8,
+    width: 60, height: 60, borderRadius: 30, justifyContent: 'center', alignItems: 'center',
+    ...cardShadow, shadowOpacity: 0.4, shadowRadius: 16, elevation: 8,
   },
 
   // Modal
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
   modalCenter: { width: '100%' },
   modalCard: {
-    width: '100%', borderTopLeftRadius: 28, borderTopRightRadius: 28,
+    width: '100%', borderTopLeftRadius: RADIUS.sheet, borderTopRightRadius: RADIUS.sheet,
     padding: 24, paddingBottom: Platform.OS === 'ios' ? 40 : 24,
-    shadowColor: '#000', shadowOffset: { width: 0, height: -8 },
-    shadowOpacity: 0.15, shadowRadius: 24, elevation: 10,
   },
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
-  modalTitle: { fontSize: 22, fontWeight: '800' },
-  modalSubtitle: { fontSize: 14, marginBottom: 20 },
-  fieldLabel: { fontSize: 13, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 6, marginTop: 12 },
-  modalInput: { flexDirection: 'row', alignItems: 'center', height: 52, borderRadius: 14, borderWidth: 1, paddingHorizontal: 16 },
-  currencyPrefix: { fontSize: 18, fontWeight: '700', marginRight: 8 },
-  modalTextInput: { flex: 1, fontSize: 16, height: '100%' },
+  modalTitle: { fontFamily: FONT.semibold, fontSize: 20, lineHeight: 28 },
+  modalSubtitle: { fontFamily: FONT.regular, fontSize: 14, lineHeight: 20, marginBottom: 12 },
+  fieldLabel: { fontFamily: FONT.medium, fontSize: 13, lineHeight: 18, marginBottom: 6, marginTop: 12 },
+  modalInput: { flexDirection: 'row', alignItems: 'center', height: 52, borderRadius: RADIUS.card, borderWidth: 1, paddingHorizontal: 16 },
+  currencyPrefix: { fontFamily: FONT.semibold, fontSize: 17 },
   categoryDropdown: { justifyContent: 'space-between' },
   categoryDropdownRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  categoryDropdownText: { fontSize: 16, fontWeight: '500' },
-  pickerList: { borderRadius: 14, borderWidth: 1, marginTop: 6, overflow: 'hidden' },
+  categoryDropdownText: { fontFamily: FONT.medium, fontSize: 15 },
+  pickerList: { borderRadius: RADIUS.card, borderWidth: 1, marginTop: 6, overflow: 'hidden' },
   pickerItem: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 12, paddingHorizontal: 16 },
-  pickerItemText: { fontSize: 15, fontWeight: '500' },
-  modalSaveButton: { height: 52, borderRadius: 14, justifyContent: 'center', alignItems: 'center', marginTop: 20 },
-  modalSaveText: { color: '#FFF', fontSize: 17, fontWeight: '700' },
+  pickerItemText: { fontFamily: FONT.medium, fontSize: 15 },
+  modalSaveButton: { height: 52, borderRadius: RADIUS.card, justifyContent: 'center', alignItems: 'center', marginTop: 20 },
+  modalSaveText: { fontFamily: FONT.semibold, color: '#FFF', fontSize: 16, lineHeight: 24 },
 });
