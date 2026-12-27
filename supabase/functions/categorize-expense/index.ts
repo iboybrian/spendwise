@@ -1,6 +1,11 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.0'
 
 const GROQ_API_KEY = Deno.env.get('GROQ_API_KEY')!
+const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!)
+
+const MAX_TEXT = 300
+const MAX_DESCRIPTION = 200
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -47,7 +52,17 @@ serve(async (req) => {
   }
 
   try {
+    // The gateway's JWT check also accepts the public anon key, so ask for a real user.
+    const token = req.headers.get('Authorization')?.replace(/^Bearer\s+/i, '')
+    if (!token) return json({ error: 'Unauthorized' }, 401)
+    const { data: auth, error: authError } = await supabase.auth.getUser(token)
+    if (authError || !auth.user) return json({ error: 'Unauthorized' }, 401)
+
     const { description, amount, text } = await req.json()
+    const tooLong = (value: unknown, max: number) => value != null && (typeof value !== 'string' || value.length > max)
+    if (tooLong(text, MAX_TEXT) || tooLong(description, MAX_DESCRIPTION)) {
+      return json({ error: `text must be a string of up to ${MAX_TEXT} characters and description of up to ${MAX_DESCRIPTION}` }, 400)
+    }
 
     // Dictation: a whole spoken sentence ("Mi almuerzo me costó 35 quetzales")
     // in, amount + short description + category out.
@@ -77,7 +92,7 @@ serve(async (req) => {
 
     const rawCategory = await groq(
       `You are an expense categorizer. Given an expense description, respond with ONLY one of these categories: Food, Transport, Entertainment, Health, Shopping, Home, Education, Other. Do not add any explanation or punctuation, just the single category word.`,
-      `Expense: "${description}"${amount ? ` Amount: ${amount}` : ''}`,
+      `Expense: "${description}"${Number(amount) ? ` Amount: ${Number(amount)}` : ''}`,
     )
     const category = toCategory(rawCategory)
 

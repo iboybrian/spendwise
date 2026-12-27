@@ -83,6 +83,75 @@ const resources = {
                 privacySecurity: 'Privacy & Security',
                 logOut: 'Log Out',
                 logOutConfirm: 'Are you sure you want to log out?',
+                deleteAccount: 'Delete Account',
+                deleteConfirm: 'This permanently deletes your account, expenses, recurring expenses and summaries. It cannot be undone.',
+                deleteOffline: 'You need an internet connection to delete your account.',
+                deleteFailed: 'We could not delete your account. Please try again.',
+                deleteDone: 'Your account and your data were deleted.',
+            },
+            privacyPage: {
+                title: 'Privacy & Security',
+                heroTitle: 'Your Privacy Matters',
+                heroSubtitle: 'SpendWise is committed to protecting your personal and financial data.',
+                updated: 'Last updated: December 27, 2026',
+                sections: [
+                    {
+                        title: '1. Information We Collect',
+                        body: '• Account: your email address and name. If you use Google Sign-In, Google shares your basic profile with us.\n• Financial data you enter: monthly income, weekly budget, currency, expenses (amount, description, category and date) and recurring monthly expenses.\n• Weekly summaries generated from your expenses.\n• Your language and your sign-in session.\n• Dictation (web version only): your browser turns your voice into text. Some browsers, such as Chrome, send the audio to their own provider (Google) to do this. SpendWise receives only the text, never the audio.',
+                    },
+                    {
+                        title: '2. How We Use Your Data',
+                        body: '• To sign you in and keep your session active.\n• To show your expenses, budgets and weekly summaries.\n• To suggest a category, amount and description for your expenses.\n• To write weekly summaries with tips based on your recent weeks.\n\nWe do not sell or rent your personal data, and we do not share it for marketing.',
+                    },
+                    {
+                        title: '3. Data Storage & Security',
+                        body: 'Your data is stored in Supabase:\n\n• It travels encrypted (HTTPS/TLS).\n• Row Level Security rules let each account access only its own data.\n• Supabase Auth manages your password and stores it hashed, never in plain text.\n\nSpendWise also keeps a copy on your device so it works offline. That copy stays there after you log out. It is removed when you delete your account from that device, clear the app data or uninstall the app. On Android, your Google device backup may include it.',
+                    },
+                    {
+                        title: '4. Data Retention & Account Deletion',
+                        body: 'We keep your data while your account is active.\n\nTo delete it, open Profile > Delete Account in the app (internet required). This permanently deletes your account, profile, expenses, recurring expenses and weekly summaries. Copies may remain in backups for a limited time.\n\nIf you cannot use the app, write to brianjosue1900@gmail.com from the email of your account. More details: https://spendwise-topaz.vercel.app/delete-account',
+                    },
+                    {
+                        title: '5. Your Rights',
+                        body: 'You can:\n\n• See your data in the app.\n• Correct your name, budget, currency, language and expenses.\n• Delete your account and its data, from the app or by email.',
+                    },
+                    {
+                        title: '6. Third-Party Services & AI',
+                        body: '• Supabase: sign-in and database.\n• Google Sign-In (optional): access with your Google account.\n• Vercel: hosts the web version.\n• Groq: artificial intelligence.\n\nWhat Groq receives:\n\n• When you add an expense: the description you type or the text you dictate (web), including the amount if you mention it.\n• For weekly summaries: amounts by category for your recent weeks, your weekly budget, currency, language and your previous summary.\n\nWe do not send Groq your account name, your email or your income. Descriptions are sent as you write them, so avoid including sensitive personal information.',
+                    },
+                    {
+                        title: '7. Changes to This Policy',
+                        body: 'We may update this policy. Changes will appear on this page with a new date.',
+                    },
+                    {
+                        title: '8. Contact',
+                        body: '• Email: brianjosue1900@gmail.com\n• WhatsApp: +502 5363 8941',
+                    },
+                ],
+            },
+            deletePage: {
+                title: 'Delete Account',
+                heroTitle: 'Delete your SpendWise account',
+                heroSubtitle: 'You can delete your account and your data at any time.',
+                updated: 'Last updated: December 27, 2026',
+                sections: [
+                    {
+                        title: 'From the app',
+                        body: '1. Open SpendWise and sign in.\n2. Go to Profile.\n3. Tap Delete Account and confirm.\n\nYou need an internet connection. Deletion is immediate and cannot be undone.',
+                    },
+                    {
+                        title: 'Without the app',
+                        body: 'Write to brianjosue1900@gmail.com from the email of your SpendWise account with the subject "Delete my SpendWise account".',
+                    },
+                    {
+                        title: 'What is deleted',
+                        body: '• Your account: email, name and sign-in details.\n• Your profile: monthly income, weekly budget, currency and language.\n• Your expenses and recurring expenses.\n• Your weekly summaries.\n• If you delete it from the app, also the copy stored on that device.',
+                    },
+                    {
+                        title: 'What may remain',
+                        body: '• Copies in backups, for a limited time.\n• The offline copy on other devices where you used SpendWise, until you clear the app data or uninstall it.',
+                    },
+                ],
             },
             modals: {
                 selectCurrency: 'Select Currency',
@@ -243,6 +312,75 @@ const resources = {
                 privacySecurity: 'Privacidad y Seguridad',
                 logOut: 'Cerrar Sesión',
                 logOutConfirm: '¿Estás seguro de que quieres cerrar sesión?',
+                deleteAccount: 'Eliminar cuenta',
+                deleteConfirm: 'Esto elimina para siempre tu cuenta, tus gastos, tus gastos recurrentes y tus resúmenes. No se puede deshacer.',
+                deleteOffline: 'Necesitas conexión a internet para eliminar tu cuenta.',
+                deleteFailed: 'No pudimos eliminar tu cuenta. Inténtalo de nuevo.',
+                deleteDone: 'Tu cuenta y tus datos fueron eliminados.',
+            },
+            privacyPage: {
+                title: 'Privacidad y Seguridad',
+                heroTitle: 'Tu privacidad importa',
+                heroSubtitle: 'SpendWise se compromete a proteger tus datos personales y financieros.',
+                updated: 'Última actualización: 27 de diciembre de 2026',
+                sections: [
+                    {
+                        title: '1. Información que recopilamos',
+                        body: '• Cuenta: tu correo y tu nombre. Si entras con Google, Google nos comparte tu perfil básico.\n• Datos financieros que ingresas: ingreso mensual, presupuesto semanal, moneda, gastos (monto, descripción, categoría y fecha) y gastos mensuales recurrentes.\n• Resúmenes semanales generados a partir de tus gastos.\n• Tu idioma y tu sesión.\n• Dictado (solo en la versión web): tu navegador convierte tu voz en texto. Algunos navegadores, como Chrome, envían el audio a su propio proveedor (Google) para hacerlo. SpendWise recibe solo el texto, nunca el audio.',
+                    },
+                    {
+                        title: '2. Cómo usamos tus datos',
+                        body: '• Para iniciar tu sesión y mantenerla activa.\n• Para mostrar tus gastos, presupuestos y resúmenes semanales.\n• Para sugerir la categoría, el monto y la descripción de tus gastos.\n• Para escribir resúmenes semanales con consejos basados en tus semanas recientes.\n\nNo vendemos ni alquilamos tus datos personales, y no los compartimos con fines de marketing.',
+                    },
+                    {
+                        title: '3. Almacenamiento y seguridad',
+                        body: 'Tus datos se guardan en Supabase:\n\n• Viajan cifrados (HTTPS/TLS).\n• Las reglas de Row Level Security permiten que cada cuenta acceda solo a sus propios datos.\n• Supabase Auth administra tu contraseña y la guarda con hash, nunca en texto plano.\n\nSpendWise también guarda una copia en tu dispositivo para funcionar sin internet. Esa copia permanece ahí después de cerrar sesión. Se elimina cuando borras tu cuenta desde ese dispositivo, borras los datos de la app o la desinstalas. En Android, la copia de seguridad de Google de tu dispositivo puede incluirla.',
+                    },
+                    {
+                        title: '4. Conservación y eliminación de la cuenta',
+                        body: 'Conservamos tus datos mientras tu cuenta esté activa.\n\nPara eliminarla, abre Perfil > Eliminar cuenta en la app (requiere internet). Esto elimina para siempre tu cuenta, perfil, gastos, gastos recurrentes y resúmenes semanales. Pueden quedar copias en respaldos por un tiempo limitado.\n\nSi no puedes usar la app, escribe a brianjosue1900@gmail.com desde el correo de tu cuenta. Más detalles: https://spendwise-topaz.vercel.app/delete-account',
+                    },
+                    {
+                        title: '5. Tus derechos',
+                        body: 'Puedes:\n\n• Ver tus datos en la app.\n• Corregir tu nombre, presupuesto, moneda, idioma y gastos.\n• Eliminar tu cuenta y sus datos, desde la app o por correo.',
+                    },
+                    {
+                        title: '6. Servicios de terceros e IA',
+                        body: '• Supabase: inicio de sesión y base de datos.\n• Google Sign-In (opcional): acceso con tu cuenta de Google.\n• Vercel: aloja la versión web.\n• Groq: inteligencia artificial.\n\nQué recibe Groq:\n\n• Cuando agregas un gasto: la descripción que escribes o el texto que dictas (web), con el monto si lo mencionas.\n• Para los resúmenes semanales: montos por categoría de tus semanas recientes, tu presupuesto semanal, moneda, idioma y tu resumen anterior.\n\nNo enviamos a Groq el nombre de tu cuenta, tu correo ni tu ingreso. Las descripciones se envían tal como las escribes, así que evita incluir información personal sensible.',
+                    },
+                    {
+                        title: '7. Cambios a esta política',
+                        body: 'Podemos actualizar esta política. Los cambios aparecerán en esta página con una nueva fecha.',
+                    },
+                    {
+                        title: '8. Contacto',
+                        body: '• Correo: brianjosue1900@gmail.com\n• WhatsApp: +502 5363 8941',
+                    },
+                ],
+            },
+            deletePage: {
+                title: 'Eliminar cuenta',
+                heroTitle: 'Elimina tu cuenta de SpendWise',
+                heroSubtitle: 'Puedes eliminar tu cuenta y tus datos en cualquier momento.',
+                updated: 'Última actualización: 27 de diciembre de 2026',
+                sections: [
+                    {
+                        title: 'Desde la app',
+                        body: '1. Abre SpendWise e inicia sesión.\n2. Ve a Perfil.\n3. Toca Eliminar cuenta y confirma.\n\nNecesitas conexión a internet. La eliminación es inmediata y no se puede deshacer.',
+                    },
+                    {
+                        title: 'Sin la app',
+                        body: 'Escribe a brianjosue1900@gmail.com desde el correo de tu cuenta de SpendWise con el asunto "Eliminar mi cuenta de SpendWise".',
+                    },
+                    {
+                        title: 'Qué se elimina',
+                        body: '• Tu cuenta: correo, nombre y datos de acceso.\n• Tu perfil: ingreso mensual, presupuesto semanal, moneda e idioma.\n• Tus gastos y gastos recurrentes.\n• Tus resúmenes semanales.\n• Si la eliminas desde la app, también la copia guardada en ese dispositivo.',
+                    },
+                    {
+                        title: 'Qué puede quedar',
+                        body: '• Copias en respaldos, por un tiempo limitado.\n• La copia sin conexión en otros dispositivos donde usaste SpendWise, hasta que borres los datos de la app o la desinstales.',
+                    },
+                ],
             },
             modals: {
                 selectCurrency: 'Seleccionar Moneda',
@@ -349,6 +487,75 @@ const resources = {
                 privacySecurity: 'Privacidade e Segurança',
                 logOut: 'Sair',
                 logOutConfirm: 'Tem certeza de que deseja sair?',
+                deleteAccount: 'Excluir conta',
+                deleteConfirm: 'Isso exclui para sempre sua conta, suas despesas, suas despesas recorrentes e seus resumos. Não é possível desfazer.',
+                deleteOffline: 'Você precisa de conexão com a internet para excluir sua conta.',
+                deleteFailed: 'Não foi possível excluir sua conta. Tente novamente.',
+                deleteDone: 'Sua conta e seus dados foram excluídos.',
+            },
+            privacyPage: {
+                title: 'Privacidade e Segurança',
+                heroTitle: 'Sua privacidade importa',
+                heroSubtitle: 'O SpendWise se compromete a proteger seus dados pessoais e financeiros.',
+                updated: 'Última atualização: 27 de dezembro de 2026',
+                sections: [
+                    {
+                        title: '1. Informações que coletamos',
+                        body: '• Conta: seu e-mail e seu nome. Se você entra com o Google, o Google compartilha seu perfil básico conosco.\n• Dados financeiros que você informa: renda mensal, orçamento semanal, moeda, despesas (valor, descrição, categoria e data) e despesas mensais recorrentes.\n• Resumos semanais gerados a partir das suas despesas.\n• Seu idioma e sua sessão.\n• Ditado (somente na versão web): seu navegador converte sua voz em texto. Alguns navegadores, como o Chrome, enviam o áudio ao próprio provedor (Google) para isso. O SpendWise recebe apenas o texto, nunca o áudio.',
+                    },
+                    {
+                        title: '2. Como usamos seus dados',
+                        body: '• Para iniciar sua sessão e mantê-la ativa.\n• Para mostrar suas despesas, orçamentos e resumos semanais.\n• Para sugerir a categoria, o valor e a descrição das suas despesas.\n• Para escrever resumos semanais com dicas baseadas nas suas semanas recentes.\n\nNão vendemos nem alugamos seus dados pessoais, e não os compartilhamos para fins de marketing.',
+                    },
+                    {
+                        title: '3. Armazenamento e segurança',
+                        body: 'Seus dados são armazenados no Supabase:\n\n• Trafegam criptografados (HTTPS/TLS).\n• As regras de Row Level Security permitem que cada conta acesse apenas os próprios dados.\n• O Supabase Auth gerencia sua senha e a armazena com hash, nunca em texto simples.\n\nO SpendWise também guarda uma cópia no seu dispositivo para funcionar sem internet. Essa cópia permanece ali depois que você sai da conta. Ela é removida quando você exclui sua conta nesse dispositivo, limpa os dados do app ou o desinstala. No Android, o backup do Google do seu dispositivo pode incluí-la.',
+                    },
+                    {
+                        title: '4. Retenção e exclusão da conta',
+                        body: 'Mantemos seus dados enquanto sua conta estiver ativa.\n\nPara excluí-la, abra Perfil > Excluir conta no app (requer internet). Isso exclui para sempre sua conta, perfil, despesas, despesas recorrentes e resumos semanais. Cópias podem permanecer em backups por tempo limitado.\n\nSe você não consegue usar o app, escreva para brianjosue1900@gmail.com a partir do e-mail da sua conta. Mais detalhes: https://spendwise-topaz.vercel.app/delete-account',
+                    },
+                    {
+                        title: '5. Seus direitos',
+                        body: 'Você pode:\n\n• Ver seus dados no app.\n• Corrigir seu nome, orçamento, moeda, idioma e despesas.\n• Excluir sua conta e os dados dela, pelo app ou por e-mail.',
+                    },
+                    {
+                        title: '6. Serviços de terceiros e IA',
+                        body: '• Supabase: login e banco de dados.\n• Google Sign-In (opcional): acesso com sua conta do Google.\n• Vercel: hospeda a versão web.\n• Groq: inteligência artificial.\n\nO que a Groq recebe:\n\n• Quando você adiciona uma despesa: a descrição que você digita ou o texto que você dita (web), com o valor se você o mencionar.\n• Para os resumos semanais: valores por categoria das suas semanas recentes, seu orçamento semanal, moeda, idioma e seu resumo anterior.\n\nNão enviamos à Groq o nome da sua conta, seu e-mail nem sua renda. As descrições são enviadas como você as escreve, então evite incluir informações pessoais sensíveis.',
+                    },
+                    {
+                        title: '7. Alterações nesta política',
+                        body: 'Podemos atualizar esta política. As alterações aparecerão nesta página com uma nova data.',
+                    },
+                    {
+                        title: '8. Contato',
+                        body: '• E-mail: brianjosue1900@gmail.com\n• WhatsApp: +502 5363 8941',
+                    },
+                ],
+            },
+            deletePage: {
+                title: 'Excluir conta',
+                heroTitle: 'Exclua sua conta do SpendWise',
+                heroSubtitle: 'Você pode excluir sua conta e seus dados a qualquer momento.',
+                updated: 'Última atualização: 27 de dezembro de 2026',
+                sections: [
+                    {
+                        title: 'Pelo app',
+                        body: '1. Abra o SpendWise e entre na sua conta.\n2. Vá para Perfil.\n3. Toque em Excluir conta e confirme.\n\nVocê precisa de conexão com a internet. A exclusão é imediata e não pode ser desfeita.',
+                    },
+                    {
+                        title: 'Sem o app',
+                        body: 'Escreva para brianjosue1900@gmail.com a partir do e-mail da sua conta do SpendWise com o assunto "Excluir minha conta do SpendWise".',
+                    },
+                    {
+                        title: 'O que é excluído',
+                        body: '• Sua conta: e-mail, nome e dados de acesso.\n• Seu perfil: renda mensal, orçamento semanal, moeda e idioma.\n• Suas despesas e despesas recorrentes.\n• Seus resumos semanais.\n• Se você excluir pelo app, também a cópia guardada nesse dispositivo.',
+                    },
+                    {
+                        title: 'O que pode permanecer',
+                        body: '• Cópias em backups, por tempo limitado.\n• A cópia offline em outros dispositivos onde você usou o SpendWise, até limpar os dados do app ou desinstalá-lo.',
+                    },
+                ],
             },
             modals: {
                 selectCurrency: 'Selecionar Moeda',
@@ -385,6 +592,13 @@ const resources = {
             },
         },
     },
+};
+
+/** Device language for visitors with no profile yet; English when we have no translation. */
+export const deviceLanguage = () => {
+    const tag = globalThis.navigator?.language ?? Intl.DateTimeFormat().resolvedOptions().locale;
+    const code = tag.slice(0, 2);
+    return code in resources ? code : 'en';
 };
 
 i18n.use(initReactI18next).init({

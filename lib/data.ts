@@ -1,4 +1,5 @@
-﻿import { supabase } from './supabase'
+﻿import AsyncStorage from '@react-native-async-storage/async-storage'
+import { supabase } from './supabase'
 import { checkIsOnline } from './connectivity'
 import {
   getLocalExpenses, saveLocalExpense, saveLocalExpenses,
@@ -6,7 +7,7 @@ import {
   getLocalRecurringExpenses, saveLocalRecurringExpense,
   saveLocalRecurringExpenses, deactivateLocalRecurringExpense,
   getLocalProfile, saveLocalProfile, updateLocalProfileField,
-  addPendingChange, getPendingChanges, getPendingChangesCount
+  addPendingChange, getPendingChanges, getPendingChangesCount, clearLocalData
 } from './database'
 import { useStore } from '@/store/useStore'
 
@@ -221,4 +222,20 @@ export async function updateProfile(profile: any): Promise<void> {
   await saveLocalProfile(profile)
   await addPendingChange('profile', 'UPDATE', profile.id, profile)
   await bumpPending()
+}
+
+/** Online only: deletes the account on the server, then every trace of it on this device. */
+export async function deleteAccount(userId: string): Promise<void> {
+  const { error } = await supabase.functions.invoke('delete-account')
+  if (error) throw error
+
+  try {
+    await clearLocalData()
+    // Custom categories are kept outside the local database.
+    await AsyncStorage.multiRemove([`@custom_cats_${userId}`, `@custom_cat_colors_${userId}`])
+    useStore.getState().setPendingChangesCount(0)
+  } finally {
+    // 'local': the server-side session is already gone with the user.
+    await supabase.auth.signOut({ scope: 'local' })
+  }
 }

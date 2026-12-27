@@ -202,6 +202,13 @@ export async function clearPendingChanges(): Promise<void> {
   await (await getDatabase()).runAsync('DELETE FROM pending_changes')
 }
 
+/** Wipes everything cached on this device, the sync queue included. */
+export async function clearLocalData(): Promise<void> {
+  await (await getDatabase()).execAsync(
+    'DELETE FROM expenses; DELETE FROM recurring_expenses; DELETE FROM profile; DELETE FROM pending_changes;'
+  )
+}
+
 export async function getPendingChangesCount(): Promise<number> {
   const row = await (await getDatabase()).getFirstAsync<{ count: number }>(
     'SELECT COUNT(*) as count FROM pending_changes'

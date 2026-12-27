@@ -16,6 +16,9 @@ import { syncPendingChanges } from '@/lib/sync';
 import { ConnectionBanner } from '@/components/connection-banner';
 import '@/lib/i18n';
 
+// Google Play needs these reachable by anyone, signed in or not.
+const PUBLIC_ROUTES = ['privacy', 'delete-account'];
+
 export default function RootLayout() {
   const colorScheme = useColorScheme();
   const session = useStore((s) => s.session);
@@ -154,6 +157,10 @@ export default function RootLayout() {
 
   useEffect(() => {
     if (!isInitialized) return;
+    if (PUBLIC_ROUTES.includes(segments[0])) {
+      lastRedirect.current = null;
+      return;
+    }
 
     const inAuthGroup = segments[0] === '(auth)';
     const inOnboarding = segments[0] === '(onboarding)';
@@ -188,6 +195,7 @@ export default function RootLayout() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="weekly-summary" options={{ presentation: 'modal' }} />
         <Stack.Screen name="privacy" options={{ presentation: 'modal', headerShown: false }} />
+        <Stack.Screen name="delete-account" options={{ presentation: 'modal', headerShown: false }} />
       </Stack>
       <StatusBar style="auto" />
     </ThemeProvider>

@@ -1,17 +1,18 @@
 import React, { useState } from 'react';
 import {
     View, Text, StyleSheet, TouchableOpacity, Switch, ScrollView,
-    Alert, TextInput, Modal, Pressable, Platform
+    Alert, TextInput, Modal, Pressable, Platform, ActivityIndicator
 } from 'react-native';
 import { supabase } from '@/lib/supabase';
 import { useStore } from '@/store/useStore';
-import { updateProfileField } from '@/lib/data';
+import { updateProfileField, deleteAccount } from '@/lib/data';
+import { checkIsOnline } from '@/lib/connectivity';
 import { useRouter } from 'expo-router';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTranslation } from 'react-i18next';
 import {
     User, LogOut, Bell, DollarSign, Globe, Shield, ChevronRight,
-    Check, Pencil, X
+    Check, Pencil, X, Trash2
 } from 'lucide-react-native';
 
 const CURRENCIES = [
@@ -41,6 +42,7 @@ export default function ProfileScreen() {
     const { t } = useTranslation();
 
     const [notifications, setNotifications] = useState(true);
+    const [deleting, setDeleting] = useState(false);
 
     // Editing states
     const [editingName, setEditingName] = useState(false);
@@ -79,6 +81,42 @@ export default function ProfileScreen() {
             Alert.alert(t('account.logOut'), t('account.logOutConfirm'), [
                 { text: t('profile.cancel'), style: 'cancel' },
                 { text: t('account.logOut'), style: 'destructive', onPress: performLogout }
+            ]);
+        }
+    };
+
+    // Alert.alert is a no-op on react-native-web.
+    const notify = (message: string) => {
+        if (Platform.OS === 'web') window.alert(message);
+        else Alert.alert(t('account.deleteAccount'), message);
+    };
+
+    const performDelete = async () => {
+        setDeleting(true);
+        try {
+            await deleteAccount(profile!.id);
+            clearSession();
+            router.replace('/(auth)/login');
+            notify(t('account.deleteDone'));
+        } catch (err) {
+            console.warn('Delete account failed', err);
+            notify(t('account.deleteFailed'));
+        } finally {
+            setDeleting(false);
+        }
+    };
+
+    const handleDeleteAccount = async () => {
+        if (!(await checkIsOnline())) {
+            notify(t('account.deleteOffline'));
+            return;
+        }
+        if (Platform.OS === 'web') {
+            if (window.confirm(t('account.deleteConfirm'))) performDelete();
+        } else {
+            Alert.alert(t('account.deleteAccount'), t('account.deleteConfirm'), [
+                { text: t('profile.cancel'), style: 'cancel' },
+                { text: t('account.deleteAccount'), style: 'destructive', onPress: performDelete }
             ]);
         }
     };
@@ -283,13 +321,23 @@ export default function ProfileScreen() {
                             <ChevronRight color={secondaryText} size={20} />
                         </TouchableOpacity>
 
-                        <TouchableOpacity style={styles.row} onPress={handleLogout}>
+                        <TouchableOpacity style={[styles.row, { borderBottomColor: borderColor, borderBottomWidth: 1 }]} onPress={handleLogout}>
                             <View style={styles.rowLeft}>
                                 <View style={[styles.iconBox, { backgroundColor: '#FEE2E2' }]}>
                                     <LogOut color="#EF4444" size={20} />
                                 </View>
                                 <Text style={[styles.rowLabel, { color: '#EF4444', fontWeight: '600' }]}>{t('account.logOut')}</Text>
                             </View>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity style={styles.row} onPress={handleDeleteAccount} disabled={deleting} accessibilityRole="button">
+                            <View style={styles.rowLeft}>
+                                <View style={[styles.iconBox, { backgroundColor: '#FEE2E2' }]}>
+                                    <Trash2 color="#EF4444" size={20} />
+                                </View>
+                                <Text style={[styles.rowLabel, { color: '#EF4444', fontWeight: '600' }]}>{t('account.deleteAccount')}</Text>
+                            </View>
+                            {deleting && <ActivityIndicator color="#EF4444" />}
                         </TouchableOpacity>
                     </View>
                 </View>

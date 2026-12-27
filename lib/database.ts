@@ -124,6 +124,11 @@ export async function clearPendingChanges(): Promise<void> {
   await saveAll(KEYS.pendingChanges, [])
 }
 
+/** Wipes everything cached on this device, the sync queue included. */
+export async function clearLocalData(): Promise<void> {
+  await AsyncStorage.multiRemove(Object.values(KEYS))
+}
+
 export async function getPendingChangesCount(): Promise<number> {
   const all = await getAll<any>(KEYS.pendingChanges)
   return all.length
