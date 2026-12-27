@@ -8,12 +8,12 @@ import { supabase } from '@/lib/supabase';
 import { useStore } from '@/store/useStore';
 import { useRouter } from 'expo-router';
 import { Field } from '@/components/field';
+import { GoogleButton } from '@/components/google-button';
 import { Screen } from '@/components/screen';
 import { Spot } from '@/components/spot';
 import { FONT, RADIUS, useTheme } from '@/lib/theme';
 import { Mail, Lock, Eye, EyeOff } from 'lucide-react-native';
 import { Logo } from '@/components/logo';
-import * as WebBrowser from 'expo-web-browser';
 import { makeRedirectUri } from 'expo-auth-session';
 import { useTranslation } from 'react-i18next';
 
@@ -23,7 +23,6 @@ export default function LoginScreen() {
     const [confirmPassword, setConfirmPassword] = useState('');
     const [fullName, setFullName] = useState('');
     const [loading, setLoading] = useState(false);
-    const [googleLoading, setGoogleLoading] = useState(false);
     const [isLogin, setIsLogin] = useState(true);
     const [showPassword, setShowPassword] = useState(false);
     const c = useTheme();
@@ -138,40 +137,11 @@ export default function LoginScreen() {
         setLoading(false);
     };
 
-    const handleGoogleSignIn = async () => {
-        setGoogleLoading(true);
-        try {
-            const redirectUrl = makeRedirectUri({ scheme: 'spendwise' });
-            const { data, error } = await supabase.auth.signInWithOAuth({
-                provider: 'google',
-                options: { redirectTo: redirectUrl, skipBrowserRedirect: true },
-            });
-            if (error) throw error;
-            if (data?.url) {
-                const result = await WebBrowser.openAuthSessionAsync(data.url, redirectUrl);
-                if (result.type === 'success' && result.url) {
-                    const url = new URL(result.url);
-                    const params = new URLSearchParams(url.hash.replace('#', '?'));
-                    const accessToken = params.get('access_token');
-                    const refreshToken = params.get('refresh_token');
-                    if (accessToken && refreshToken) {
-                        const { data: sessionData } = await supabase.auth.setSession({
-                            access_token: accessToken,
-                            refresh_token: refreshToken,
-                        });
-                        if (sessionData?.session) {
-                            await fetchProfileAndRedirect(sessionData.session.user.id, sessionData.session);
-                        }
-                    }
-                }
-            }
-        } catch (err: any) {
-                showAlert('Google Sign-In Error', err.message || 'Something went wrong.');
-        } finally {
-            setGoogleLoading(false);
-        }
+    const handleGoogleToken = async (token: string, nonce?: string) => {
+        const { data, error } = await supabase.auth.signInWithIdToken({ provider: 'google', token, nonce });
+        if (error) throw error;
+        await fetchProfileAndRedirect(data.session.user.id, data.session);
     };
-
 
     return (
         <KeyboardAvoidingView
@@ -190,20 +160,10 @@ export default function LoginScreen() {
                     <Spot><Logo size={64} /></Spot>
                 </View>
 
-                <TouchableOpacity
-                    style={[styles.googleButton, { borderColor: c.inputBorder, backgroundColor: c.card }]}
-                    onPress={handleGoogleSignIn}
-                    disabled={googleLoading}
-                >
-                    {googleLoading ? (
-                        <ActivityIndicator color={c.text} />
-                    ) : (
-                        <>
-                            <Text style={styles.googleIcon}>G</Text>
-                            <Text style={[styles.googleButtonText, { color: c.text }]}>{t('auth.continueGoogle')}</Text>
-                        </>
-                    )}
-                </TouchableOpacity>
+                <GoogleButton
+                    onToken={handleGoogleToken}
+                    onError={(message) => showAlert('Google Sign-In Error', message)}
+                />
 
                 <View style={styles.dividerContainer}>
                     <View style={[styles.dividerLine, { backgroundColor: c.border }]} />
@@ -285,12 +245,6 @@ const styles = StyleSheet.create({
     header: { gap: 24, marginBottom: 28 },
     title: { fontFamily: FONT.semibold, fontSize: 24, lineHeight: 32 },
     subtitle: { fontFamily: FONT.regular, fontSize: 14, lineHeight: 20, marginTop: 4 },
-    googleButton: {
-        flexDirection: 'row', height: 52, borderRadius: RADIUS.card, borderWidth: 1,
-        justifyContent: 'center', alignItems: 'center', marginBottom: 24,
-    },
-    googleIcon: { fontSize: 22, fontFamily: FONT.semibold, marginRight: 12, color: '#4285F4' },
-    googleButtonText: { fontSize: 16, fontFamily: FONT.semibold },
     dividerContainer: { flexDirection: 'row', alignItems: 'center', marginBottom: 24 },
     dividerLine: { flex: 1, height: 1 },
     dividerText: { paddingHorizontal: 16, fontSize: 14, fontFamily: FONT.medium },

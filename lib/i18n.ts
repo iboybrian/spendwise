@@ -278,6 +278,7 @@ const resources = {
                 welcomeLogin: 'Welcome back! Log in to continue.',
                 welcomeSignup: 'Create your account and start tracking.',
                 continueGoogle: 'Continue with Google',
+                googleUnavailable: 'Google sign-in could not load. Check your connection or use your email.',
                 or: 'or',
                 fullName: 'Full Name',
                 email: 'Email address',
@@ -575,6 +576,7 @@ const resources = {
                 welcomeLogin: '¡Bienvenido! Inicia sesión para continuar.',
                 welcomeSignup: 'Crea tu cuenta y comienza a rastrear.',
                 continueGoogle: 'Continuar con Google',
+                googleUnavailable: 'No se pudo cargar el acceso con Google. Revisa tu conexión o usa tu correo.',
                 or: 'o',
                 fullName: 'Nombre Completo',
                 email: 'Correo electrónico',
@@ -598,6 +600,9 @@ const resources = {
     },
     pt: {
         translation: {
+            auth: {
+                googleUnavailable: 'Não foi possível carregar o acesso com o Google. Verifique sua conexão ou use seu e-mail.',
+            },
             tabs: {
                 home: 'Início',
                 expenses: 'Despesas',
