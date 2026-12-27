@@ -229,6 +229,13 @@ export default function ExpensesScreen() {
             .sort((a, b) => b.total - a.total);
     }, [expenses, rangeStart, rangeEnd]);
 
+    // Same range as the "Month to Date" period, shown small under the weekly chart.
+    const monthToDateTotal = useMemo(() => {
+        const today = toLocalDateStr();
+        const monthStart = `${today.slice(0, 8)}01`;
+        return sumAmounts(expenses.filter(e => e.date >= monthStart && e.date <= today));
+    }, [expenses]);
+
     const fetchData = useCallback(async () => {
         if (!profile?.id) return;
         try {
@@ -779,6 +786,11 @@ export default function ExpensesScreen() {
                             <Text style={[{ color: c.muted, fontFamily: FONT.regular, textAlign: 'center' }]}>{t('expenses.noDataPeriod')}</Text>
                         )}
                     </View>
+                    {slicerRange === 'This Week' && !loading && (
+                        <Text style={[styles.monthTotal, { color: c.muted }]}>
+                            {t('periods.monthToDate')}: <Text style={{ color: c.text, fontFamily: FONT.semibold }}>{formatCurrency(monthToDateTotal)}</Text>
+                        </Text>
+                    )}
                 </View>
 
                 {/* ====== Quick Add Buttons ====== */}
@@ -1118,6 +1130,7 @@ const styles = StyleSheet.create({
 
     chartContainer: { marginHorizontal: 24, marginTop: 8, padding: 16, borderRadius: RADIUS.card, ...cardShadow },
     chartWrapper: { alignItems: 'center', justifyContent: 'center', minHeight: 170 },
+    monthTotal: { fontFamily: FONT.regular, fontSize: 13, textAlign: 'center', marginTop: 8 },
 
     filtersContainer: { paddingHorizontal: 24, marginTop: 24, marginBottom: 10, position: 'relative' },
     dropdownWrapper: { position: 'relative' },
