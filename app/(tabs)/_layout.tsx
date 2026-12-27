@@ -4,7 +4,7 @@ import { View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { useTranslation } from 'react-i18next';
 
-import { useColorScheme } from '@/hooks/use-color-scheme';
+import { TabBar } from '@/components/tab-bar';
 import * as haptics from '@/lib/haptics';
 import { Home, List, User } from 'lucide-react-native';
 
@@ -12,7 +12,6 @@ import { Home, List, User } from 'lucide-react-native';
 const SWIPE_ORDER = ['index', 'expenses', 'profile'] as const;
 
 export default function TabLayout() {
-  const colorScheme = useColorScheme();
   const { t } = useTranslation();
   const router = useRouter();
   const segments: string[] = useSegments();
@@ -43,9 +42,8 @@ export default function TabLayout() {
     <GestureDetector gesture={swipe} touchAction="pan-y">
       <View style={{ flex: 1 }}>
         <Tabs
-          screenListeners={{ tabPress: haptics.select }}
+          tabBar={(props) => <TabBar {...props} />}
           screenOptions={{
-            tabBarActiveTintColor: '#4F46E5',
             headerShown: false,
             animation: 'shift',
           }}>
@@ -53,21 +51,21 @@ export default function TabLayout() {
             name="index"
             options={{
               title: t('tabs.home'),
-              tabBarIcon: ({ color }) => <Home color={color} size={24} />,
+              tabBarIcon: ({ color, size }) => <Home color={color} size={size} />,
             }}
           />
           <Tabs.Screen
             name="expenses"
             options={{
               title: t('tabs.expenses'),
-              tabBarIcon: ({ color }) => <List color={color} size={24} />,
+              tabBarIcon: ({ color, size }) => <List color={color} size={size} />,
             }}
           />
           <Tabs.Screen
             name="profile"
             options={{
               title: t('tabs.profile'),
-              tabBarIcon: ({ color }) => <User color={color} size={24} />,
+              tabBarIcon: ({ color, size }) => <User color={color} size={size} />,
             }}
           />
           <Tabs.Screen

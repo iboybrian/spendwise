@@ -6,17 +6,48 @@ import {
   updateLocalExpense, deleteLocalExpense,
   getLocalRecurringExpenses, saveLocalRecurringExpense,
   saveLocalRecurringExpenses, deactivateLocalRecurringExpense,
+  getLocalIncomes, saveLocalIncomes, updateLocalIncome, deleteLocalIncome,
   getLocalProfile, saveLocalProfile, updateLocalProfileField,
   addPendingChange, getPendingChanges, getPendingChangesCount, clearLocalData
 } from './database'
+import { syncPendingChanges } from './sync'
 import { useStore } from '@/store/useStore'
 
+// The id columns are UUIDs. React Native has no `crypto` global, so it needs the fallback.
 function generateId(): string {
-  return crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2, 11)}`
+  return globalThis.crypto?.randomUUID?.() ?? 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (ch) => {
+    const r = Math.floor(Math.random() * 16)
+    return (ch === 'x' ? r : (r & 3) | 8).toString(16)
+  })
 }
 
 async function bumpPending(): Promise<void> {
   useStore.getState().setPendingChangesCount(await getPendingChangesCount())
+  if (await checkIsOnline()) syncPendingChanges().catch(e => console.warn('Sync error:', e))
+}
+
+// Rows with changes still queued. The server's copy of them is older than the
+// local one (or missing), so a fetch must neither store it nor show it. Read
+// this before the request: the queue can drain while it is in flight.
+async function queuedIds(table: string): Promise<Set<string>> {
+  return new Set((await getPendingChanges()).filter(c => c.table_name === table).map(c => c.record_id))
+}
+
+// A row with queued changes takes its next one through the queue too. Sent
+// directly, it would miss an insert that hasn't gone out, or be overwritten
+// when the older change is replayed.
+async function canSend(table: string, id: string): Promise<boolean> {
+  return (await checkIsOnline()) && !(await queuedIds(table)).has(id)
+}
+
+async function mergeQueued(
+  rows: any[], queued: Set<string>,
+  save: (rows: any[]) => Promise<void>, getLocal: () => Promise<any[]>
+): Promise<any[]> {
+  const fresh = rows.filter(r => !queued.has(r.id))
+  await save(fresh)
+  if (!queued.size) return fresh
+  return [...(await getLocal()).filter(r => queued.has(r.id)), ...fresh]
 }
 
 // ─── Expenses ──────────────────────────────────────────
@@ -25,22 +56,34 @@ async function bumpPending(): Promise<void> {
 // still in flight. Always follow up with fetchExpenses / fetchRecurringExpenses.
 export const getCachedExpenses = getLocalExpenses
 export const getCachedRecurringExpenses = getLocalRecurringExpenses
+export const getCachedIncomes = getLocalIncomes
+
+// PostgREST returns at most this many rows per request, silently. Recurring
+// costs add a row a day each, so one page stops covering the year fast, and a
+// month with missing rows would show a balance better than the real one.
+const PAGE_SIZE = 1000
 
 export async function fetchExpenses(userId: string): Promise<any[]> {
   const online = await checkIsOnline()
 
   if (online) {
     try {
-      const { data, error } = await supabase
-        .from('expenses')
-        .select('*')
-        .eq('user_id', userId)
-        .order('created_at', { ascending: false })
-
-      if (!error && data) {
-        await saveLocalExpenses(data)
-        return data
+      // Keyed by id: a row inserted between two pages shifts the next one by one.
+      const queued = await queuedIds('expenses')
+      const byId = new Map<string, any>()
+      for (let from = 0; ; from += PAGE_SIZE) {
+        const { data, error } = await supabase
+          .from('expenses')
+          .select('*')
+          .eq('user_id', userId)
+          .order('created_at', { ascending: false })
+          .order('id')
+          .range(from, from + PAGE_SIZE - 1)
+        if (error) throw error
+        for (const e of data) byId.set(e.id, e)
+        if (data.length < PAGE_SIZE) break
       }
+      return mergeQueued([...byId.values()], queued, saveLocalExpenses, () => getLocalExpenses(userId))
     } catch (e) {
       console.warn('Failed to fetch expenses from Supabase, using local', e)
     }
@@ -62,6 +105,7 @@ export async function insertExpense(expense: any): Promise<any> {
     }
   }
 
+  newExpense.created_at ??= new Date().toISOString() // when it was made, not when it syncs
   await saveLocalExpense(newExpense)
   await addPendingChange('expenses', 'INSERT', id, newExpense)
   await bumpPending()
@@ -69,7 +113,7 @@ export async function insertExpense(expense: any): Promise<any> {
 }
 
 export async function updateExpense(id: string, changes: any): Promise<void> {
-  const online = await checkIsOnline()
+  const online = await canSend('expenses', id)
   if (online) {
     const { error } = await supabase.from('expenses').update(changes).eq('id', id)
     if (!error) {
@@ -84,7 +128,7 @@ export async function updateExpense(id: string, changes: any): Promise<void> {
 }
 
 export async function deleteExpense(id: string): Promise<void> {
-  const online = await checkIsOnline()
+  const online = await canSend('expenses', id)
   if (online) {
     const { error } = await supabase.from('expenses').delete().eq('id', id)
     if (!error) {
@@ -105,6 +149,7 @@ export async function fetchRecurringExpenses(userId: string): Promise<any[]> {
 
   if (online) {
     try {
+      const queued = await queuedIds('recurring_expenses')
       const { data, error } = await supabase
         .from('recurring_expenses')
         .select('*')
@@ -113,8 +158,7 @@ export async function fetchRecurringExpenses(userId: string): Promise<any[]> {
         .order('created_at', { ascending: false })
 
       if (!error && data) {
-        await saveLocalRecurringExpenses(data)
-        return data
+        return mergeQueued(data, queued, saveLocalRecurringExpenses, () => getLocalRecurringExpenses(userId))
       }
     } catch (e) {
       console.warn('Failed to fetch recurring from Supabase, using local', e)
@@ -137,6 +181,7 @@ export async function insertRecurringExpense(rec: any): Promise<any> {
     }
   }
 
+  newRec.created_at ??= new Date().toISOString()
   await saveLocalRecurringExpense(newRec)
   await addPendingChange('recurring_expenses', 'INSERT', id, newRec)
   await bumpPending()
@@ -144,7 +189,7 @@ export async function insertRecurringExpense(rec: any): Promise<any> {
 }
 
 export async function deactivateRecurringExpense(id: string): Promise<void> {
-  const online = await checkIsOnline()
+  const online = await canSend('recurring_expenses', id)
   if (online) {
     const { error } = await supabase.from('recurring_expenses').update({ is_active: false }).eq('id', id)
     if (!error) {
@@ -158,6 +203,71 @@ export async function deactivateRecurringExpense(id: string): Promise<void> {
   await bumpPending()
 }
 
+// ─── Incomes ───────────────────────────────────────────
+
+export async function fetchIncomes(userId: string): Promise<any[]> {
+  if (await checkIsOnline()) {
+    try {
+      const queued = await queuedIds('incomes')
+      const { data, error } = await supabase
+        .from('incomes')
+        .select('*')
+        .eq('user_id', userId)
+        .order('date', { ascending: false })
+      if (error) throw error
+      return mergeQueued(data, queued, saveLocalIncomes, () => getLocalIncomes(userId))
+    } catch (e) {
+      console.warn('Failed to fetch incomes from Supabase, using local', e)
+    }
+  }
+
+  return getLocalIncomes(userId)
+}
+
+export async function insertIncome(income: any): Promise<void> {
+  const newIncome = { ...income, id: income.id || generateId() }
+
+  if (await checkIsOnline()) {
+    const { data, error } = await supabase.from('incomes').insert(newIncome).select().single()
+    if (!error && data) {
+      await saveLocalIncomes([data])
+      return
+    }
+  }
+
+  await saveLocalIncomes([newIncome])
+  await addPendingChange('incomes', 'INSERT', newIncome.id, newIncome)
+  await bumpPending()
+}
+
+export async function updateIncome(id: string, changes: any): Promise<void> {
+  if (await canSend('incomes', id)) {
+    const { error } = await supabase.from('incomes').update(changes).eq('id', id)
+    if (!error) {
+      await updateLocalIncome(id, changes)
+      return
+    }
+  }
+
+  await updateLocalIncome(id, changes)
+  await addPendingChange('incomes', 'UPDATE', id, changes)
+  await bumpPending()
+}
+
+export async function deleteIncome(id: string): Promise<void> {
+  if (await canSend('incomes', id)) {
+    const { error } = await supabase.from('incomes').delete().eq('id', id)
+    if (!error) {
+      await deleteLocalIncome(id)
+      return
+    }
+  }
+
+  await deleteLocalIncome(id)
+  await addPendingChange('incomes', 'DELETE', id, {})
+  await bumpPending()
+}
+
 // ─── Profile ───────────────────────────────────────────
 
 export async function fetchProfile(userId: string): Promise<any | null> {
@@ -168,7 +278,7 @@ export async function fetchProfile(userId: string): Promise<any | null> {
   // onboarding_completed: false, which bounces an onboarded user into the
   // budget wizard again. Trust local until the queue drains.
   if ((await getPendingChanges()).some(c => c.table_name === 'profile')) {
-    const local = await getLocalProfile()
+    const local = await getLocalProfile(userId)
     if (local) return local
   }
 
@@ -189,11 +299,11 @@ export async function fetchProfile(userId: string): Promise<any | null> {
     }
   }
 
-  return getLocalProfile()
+  return getLocalProfile(userId)
 }
 
 export async function updateProfileField(id: string, field: string, value: any): Promise<void> {
-  const online = await checkIsOnline()
+  const online = await canSend('profile', id)
 
   if (online) {
     const { error } = await supabase.from('users').update({ [field]: value }).eq('id', id)
@@ -209,7 +319,7 @@ export async function updateProfileField(id: string, field: string, value: any):
 }
 
 export async function updateProfile(profile: any): Promise<void> {
-  const online = await checkIsOnline()
+  const online = await canSend('profile', profile.id)
 
   if (online) {
     const { error } = await supabase.from('users').update(profile).eq('id', profile.id)

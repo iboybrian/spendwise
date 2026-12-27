@@ -67,6 +67,26 @@ CREATE POLICY "Users can insert own recurring" ON public.recurring_expenses FOR 
 CREATE POLICY "Users can update own recurring" ON public.recurring_expenses FOR UPDATE USING (auth.uid() = user_id);
 CREATE POLICY "Users can delete own recurring" ON public.recurring_expenses FOR DELETE USING (auth.uid() = user_id);
 
+-- Incomes: received once, or repeating every month until end_date
+CREATE TABLE IF NOT EXISTS public.incomes (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  amount NUMERIC NOT NULL CHECK (amount > 0),
+  description TEXT,
+  category TEXT NOT NULL DEFAULT 'Other',
+  date DATE NOT NULL,               -- day received; first month it counts if recurring
+  is_recurring BOOLEAN NOT NULL DEFAULT FALSE,
+  end_date DATE,                    -- recurring only: last day it counts, NULL while active
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+ALTER TABLE public.incomes ENABLE ROW LEVEL SECURITY;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.incomes TO authenticated;
+CREATE POLICY "Users can view own incomes" ON public.incomes FOR SELECT USING (auth.uid() = user_id);
+CREATE POLICY "Users can insert own incomes" ON public.incomes FOR INSERT WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Users can update own incomes" ON public.incomes FOR UPDATE USING (auth.uid() = user_id);
+CREATE POLICY "Users can delete own incomes" ON public.incomes FOR DELETE USING (auth.uid() = user_id);
+
 -- Weekly reports table
 CREATE TABLE IF NOT EXISTS public.weekly_reports (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

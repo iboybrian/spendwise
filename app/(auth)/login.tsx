@@ -1,13 +1,16 @@
 import React, { useState } from 'react';
 import {
-    View, Text, TextInput, TouchableOpacity, StyleSheet,
+    View, Text, TouchableOpacity, StyleSheet,
     ActivityIndicator, KeyboardAvoidingView, Platform, Alert,
     ScrollView
 } from 'react-native';
 import { supabase } from '@/lib/supabase';
 import { useStore } from '@/store/useStore';
 import { useRouter } from 'expo-router';
-import { useColorScheme } from '@/hooks/use-color-scheme';
+import { Field } from '@/components/field';
+import { Screen } from '@/components/screen';
+import { Spot } from '@/components/spot';
+import { FONT, RADIUS, useTheme } from '@/lib/theme';
 import { Mail, Lock, Eye, EyeOff } from 'lucide-react-native';
 import { Logo } from '@/components/logo';
 import * as WebBrowser from 'expo-web-browser';
@@ -23,8 +26,7 @@ export default function LoginScreen() {
     const [googleLoading, setGoogleLoading] = useState(false);
     const [isLogin, setIsLogin] = useState(true);
     const [showPassword, setShowPassword] = useState(false);
-    const colorScheme = useColorScheme();
-    const isDark = colorScheme === 'dark';
+    const c = useTheme();
     const router = useRouter();
     const { setSession, setProfile, setInitialized } = useStore();
     const { t } = useTranslation();
@@ -171,105 +173,87 @@ export default function LoginScreen() {
     };
 
 
-    const backgroundColor = isDark ? '#0F0F23' : '#FFFFFF';
-    const textColor = isDark ? '#FFFFFF' : '#111827';
-    const secondaryTextColor = isDark ? '#9CA3AF' : '#6B7280';
-    const inputBgColor = isDark ? '#1A1A2E' : '#F3F4F6';
-    const borderColor = isDark ? '#2D2D44' : '#E5E7EB';
-    const primaryColor = '#4F46E5';
-    const cardBg = isDark ? '#16162A' : '#FFFFFF';
-
     return (
         <KeyboardAvoidingView
-            style={[styles.container, { backgroundColor }]}
+            style={[styles.container, { backgroundColor: c.header }]}
             behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         >
+            <Screen title={t(isLogin ? 'auth.logIn' : 'auth.createAccount')}>
             <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
                 <View style={styles.header}>
-                    <Logo size={80} showText />
-                    <Text style={[styles.subtitle, { color: secondaryTextColor, marginTop: 12 }]}>
-                        {isLogin ? t('auth.welcomeLogin') : t('auth.welcomeSignup')}
-                    </Text>
+                    <View>
+                        <Text style={[styles.title, { color: c.accent }]}>SpendWise</Text>
+                        <Text style={[styles.subtitle, { color: c.text }]}>
+                            {isLogin ? t('auth.welcomeLogin') : t('auth.welcomeSignup')}
+                        </Text>
+                    </View>
+                    <Spot><Logo size={64} /></Spot>
                 </View>
 
                 <TouchableOpacity
-                    style={[styles.googleButton, { borderColor, backgroundColor: cardBg }]}
+                    style={[styles.googleButton, { borderColor: c.inputBorder, backgroundColor: c.card }]}
                     onPress={handleGoogleSignIn}
                     disabled={googleLoading}
                 >
                     {googleLoading ? (
-                        <ActivityIndicator color={textColor} />
+                        <ActivityIndicator color={c.text} />
                     ) : (
                         <>
                             <Text style={styles.googleIcon}>G</Text>
-                            <Text style={[styles.googleButtonText, { color: textColor }]}>{t('auth.continueGoogle')}</Text>
+                            <Text style={[styles.googleButtonText, { color: c.text }]}>{t('auth.continueGoogle')}</Text>
                         </>
                     )}
                 </TouchableOpacity>
 
                 <View style={styles.dividerContainer}>
-                    <View style={[styles.dividerLine, { backgroundColor: borderColor }]} />
-                    <Text style={[styles.dividerText, { color: secondaryTextColor }]}>{t('auth.or')}</Text>
-                    <View style={[styles.dividerLine, { backgroundColor: borderColor }]} />
+                    <View style={[styles.dividerLine, { backgroundColor: c.border }]} />
+                    <Text style={[styles.dividerText, { color: c.muted }]}>{t('auth.or')}</Text>
+                    <View style={[styles.dividerLine, { backgroundColor: c.border }]} />
                 </View>
 
                 <View style={styles.form}>
                     {!isLogin && (
-                        <View style={[styles.inputContainer, { backgroundColor: inputBgColor, borderColor }]}>
-                            <TextInput
-                                style={[styles.input, { color: textColor }]}
-                                placeholder={t('auth.fullName')}
-                                placeholderTextColor={secondaryTextColor}
-                                value={fullName}
-                                onChangeText={setFullName}
-                            />
-                        </View>
+                        <Field
+                            placeholder={t('auth.fullName')}
+                            value={fullName}
+                            onChangeText={setFullName}
+                        />
                     )}
 
-                    <View style={[styles.inputContainer, { backgroundColor: inputBgColor, borderColor }]}>
-                        <Mail color={secondaryTextColor} size={20} style={styles.inputIcon} />
-                        <TextInput
-                            style={[styles.input, { color: textColor }]}
-                            placeholder={t('auth.email')}
-                            placeholderTextColor={secondaryTextColor}
-                            value={email}
-                            onChangeText={setEmail}
-                            autoCapitalize="none"
-                            keyboardType="email-address"
-                        />
-                    </View>
+                    <Field
+                        left={<Mail color={c.muted} size={20} />}
+                        placeholder={t('auth.email')}
+                        value={email}
+                        onChangeText={setEmail}
+                        autoCapitalize="none"
+                        keyboardType="email-address"
+                    />
 
-                    <View style={[styles.inputContainer, { backgroundColor: inputBgColor, borderColor }]}>
-                        <Lock color={secondaryTextColor} size={20} style={styles.inputIcon} />
-                        <TextInput
-                            style={[styles.input, { color: textColor, flex: 1 }]}
-                            placeholder={t('auth.password')}
-                            placeholderTextColor={secondaryTextColor}
-                            value={password}
-                            onChangeText={setPassword}
-                            secureTextEntry={!showPassword}
-                        />
-                        <TouchableOpacity onPress={() => setShowPassword(!showPassword)} style={styles.eyeButton}>
-                            {showPassword ? <EyeOff color={secondaryTextColor} size={20} /> : <Eye color={secondaryTextColor} size={20} />}
-                        </TouchableOpacity>
-                    </View>
+                    <Field
+                        left={<Lock color={c.muted} size={20} />}
+                        placeholder={t('auth.password')}
+                        value={password}
+                        onChangeText={setPassword}
+                        secureTextEntry={!showPassword}
+                        right={
+                            <TouchableOpacity onPress={() => setShowPassword(!showPassword)} style={styles.eyeButton}>
+                                {showPassword ? <EyeOff color={c.muted} size={20} /> : <Eye color={c.muted} size={20} />}
+                            </TouchableOpacity>
+                        }
+                    />
 
                     {!isLogin && (
-                        <View style={[styles.inputContainer, { backgroundColor: inputBgColor, borderColor }]}>
-                            <Lock color={secondaryTextColor} size={20} style={styles.inputIcon} />
-                            <TextInput
-                                style={[styles.input, { color: textColor, flex: 1 }]}
-                                placeholder={t('auth.confirmPassword')}
-                                placeholderTextColor={secondaryTextColor}
-                                value={confirmPassword}
-                                onChangeText={setConfirmPassword}
-                                secureTextEntry={!showPassword}
-                            />
-                        </View>
+                        <Field
+                            left={<Lock color={c.muted} size={20} />}
+                            placeholder={t('auth.confirmPassword')}
+                            value={confirmPassword}
+                            onChangeText={setConfirmPassword}
+                            secureTextEntry={!showPassword}
+                        />
                     )}
 
                     <TouchableOpacity
-                        style={[styles.button, { backgroundColor: primaryColor, opacity: loading ? 0.7 : 1 }]}
+                        style={[styles.button, { backgroundColor: c.primary, opacity: loading ? 0.7 : 1 }]}
                         onPress={handleAuth}
                         disabled={loading}
                     >
@@ -278,55 +262,44 @@ export default function LoginScreen() {
 
                     {isLogin && (
                         <TouchableOpacity style={styles.forgotButton} onPress={() => router.push('/(auth)/forgot-password')}>
-                            <Text style={[styles.forgotButtonText, { color: primaryColor }]}>{t('auth.forgotPassword')}</Text>
+                            <Text style={[styles.forgotButtonText, { color: c.accent }]}>{t('auth.forgotPassword')}</Text>
                         </TouchableOpacity>
                     )}
 
                     <TouchableOpacity style={styles.switchButton} onPress={() => setIsLogin(!isLogin)}>
-                        <Text style={[styles.switchButtonText, { color: secondaryTextColor }]}>
+                        <Text style={[styles.switchButtonText, { color: c.muted }]}>
                             {isLogin ? `${t('auth.noAccount')} ` : `${t('auth.haveAccount')} `}
-                            <Text style={{ color: primaryColor, fontWeight: '700' }}>{isLogin ? t('auth.signUp') : t('auth.logIn')}</Text>
+                            <Text style={{ color: c.accent, fontFamily: FONT.semibold }}>{isLogin ? t('auth.signUp') : t('auth.logIn')}</Text>
                         </Text>
                     </TouchableOpacity>
                 </View>
             </ScrollView>
+            </Screen>
         </KeyboardAvoidingView>
     );
 }
 
 const styles = StyleSheet.create({
     container: { flex: 1 },
-    scrollContent: { flexGrow: 1, justifyContent: 'center', padding: 24 },
-    header: { alignItems: 'center', marginBottom: 40 },
-    iconContainer: {
-        width: 72, height: 72, borderRadius: 20,
-        justifyContent: 'center', alignItems: 'center', marginBottom: 20,
-        shadowColor: '#4F46E5', shadowOffset: { width: 0, height: 6 },
-        shadowOpacity: 0.35, shadowRadius: 12, elevation: 10,
-    },
-    title: { fontSize: 34, fontWeight: '800', marginBottom: 8, letterSpacing: -0.5 },
-    subtitle: { fontSize: 16, textAlign: 'center', lineHeight: 22 },
+    scrollContent: { flexGrow: 1, padding: 24, paddingBottom: 40 },
+    header: { gap: 24, marginBottom: 28 },
+    title: { fontFamily: FONT.semibold, fontSize: 24, lineHeight: 32 },
+    subtitle: { fontFamily: FONT.regular, fontSize: 14, lineHeight: 20, marginTop: 4 },
     googleButton: {
-        flexDirection: 'row', height: 56, borderRadius: 14, borderWidth: 1.5,
+        flexDirection: 'row', height: 52, borderRadius: RADIUS.card, borderWidth: 1,
         justifyContent: 'center', alignItems: 'center', marginBottom: 24,
     },
-    googleIcon: { fontSize: 22, fontWeight: '800', marginRight: 12, color: '#4285F4' },
-    googleButtonText: { fontSize: 16, fontWeight: '600' },
+    googleIcon: { fontSize: 22, fontFamily: FONT.semibold, marginRight: 12, color: '#4285F4' },
+    googleButtonText: { fontSize: 16, fontFamily: FONT.semibold },
     dividerContainer: { flexDirection: 'row', alignItems: 'center', marginBottom: 24 },
     dividerLine: { flex: 1, height: 1 },
-    dividerText: { paddingHorizontal: 16, fontSize: 14, fontWeight: '500' },
+    dividerText: { paddingHorizontal: 16, fontSize: 14, fontFamily: FONT.medium },
     form: { gap: 14 },
-    inputContainer: {
-        flexDirection: 'row', alignItems: 'center',
-        height: 56, borderWidth: 1, borderRadius: 14, paddingHorizontal: 16,
-    },
-    inputIcon: { marginRight: 12 },
-    input: { flex: 1, fontSize: 16, height: '100%' },
     eyeButton: { padding: 8 },
-    button: { height: 56, borderRadius: 14, justifyContent: 'center', alignItems: 'center', marginTop: 6 },
-    buttonText: { color: '#FFFFFF', fontSize: 17, fontWeight: '700' },
+    button: { height: 52, borderRadius: RADIUS.card, justifyContent: 'center', alignItems: 'center', marginTop: 6 },
+    buttonText: { fontFamily: FONT.semibold, fontSize: 16, color: '#FFFFFF' },
     forgotButton: { alignItems: 'flex-end', paddingTop: 4 },
-    forgotButtonText: { fontSize: 14, fontWeight: '600' },
+    forgotButtonText: { fontSize: 14, fontFamily: FONT.semibold },
     switchButton: { padding: 16, alignItems: 'center' },
-    switchButtonText: { fontSize: 15 },
+    switchButtonText: { textAlign: 'center', fontFamily: FONT.regular, fontSize: 15 },
 });

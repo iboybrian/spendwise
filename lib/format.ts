@@ -25,11 +25,12 @@ export function formatMoney(amount: number, currency = 'USD'): string {
   return f.format(amount)
 }
 
-/** "lun, 12 oct" for a local `YYYY-MM-DD` calendar day. */
+/** "lun, 12 oct" for a local `YYYY-MM-DD` calendar day; other years also show the year. */
 export function formatDay(dateStr: string): string {
   // Noon, so no timezone can roll the calendar day over.
   return new Date(`${dateStr}T12:00:00`).toLocaleDateString(appLocale(), {
     weekday: 'short', day: 'numeric', month: 'short',
+    ...(dateStr.startsWith(`${new Date().getFullYear()}-`) ? {} : { year: 'numeric' as const }),
   })
 }
 

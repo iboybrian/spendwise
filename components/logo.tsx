@@ -1,3 +1,4 @@
+import { FONT, useTheme } from '@/lib/theme';
 import { View, Image, StyleSheet, Text } from 'react-native';
 
 interface LogoProps {
@@ -6,6 +7,7 @@ interface LogoProps {
 }
 
 export function Logo({ size = 72, showText = false }: LogoProps) {
+  const c = useTheme();
   return (
     <View style={styles.container}>
       <Image
@@ -14,7 +16,7 @@ export function Logo({ size = 72, showText = false }: LogoProps) {
         resizeMode="contain"
       />
       {showText && (
-        <Text style={[styles.title, { fontSize: Math.min(size * 0.45, 34) }]}>SpendWise</Text>
+        <Text style={[styles.title, { color: c.accent, fontSize: Math.min(size * 0.45, 34) }]}>SpendWise</Text>
       )}
     </View>
   );
@@ -26,9 +28,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   title: {
-    fontWeight: '800',
-    letterSpacing: -0.5,
-    color: '#4F46E5',
+    fontFamily: FONT.semibold,
     marginTop: 12,
   },
 });

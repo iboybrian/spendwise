@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 const KEYS = {
   expenses: '@offline_expenses',
   recurring: '@offline_recurring',
+  incomes: '@offline_incomes',
   profile: '@offline_profile',
   pendingChanges: '@offline_pending',
 }
@@ -14,11 +15,6 @@ async function getAll<T>(key: string): Promise<T[]> {
 
 async function saveAll(key: string, data: any[]): Promise<void> {
   await AsyncStorage.setItem(key, JSON.stringify(data))
-}
-
-async function getOne<T>(key: string): Promise<T | null> {
-  const all = await getAll<any>(key)
-  return all[0] ?? null
 }
 
 export async function initDatabase(): Promise<void> {
@@ -89,8 +85,36 @@ export async function deactivateLocalRecurringExpense(id: string): Promise<void>
   await saveAll(KEYS.recurring, all)
 }
 
-export async function getLocalProfile(): Promise<any | null> {
-  return getOne(KEYS.profile)
+export async function getLocalIncomes(userId: string): Promise<any[]> {
+  const all = await getAll<any>(KEYS.incomes)
+  return all.filter(i => i.user_id === userId).sort((a, b) => b.date.localeCompare(a.date))
+}
+
+export async function saveLocalIncomes(incomes: any[]): Promise<void> {
+  if (incomes.length === 0) return
+  const byId = new Map<string, any>((await getAll<any>(KEYS.incomes)).map(i => [i.id, i]))
+  for (const i of incomes) byId.set(i.id, i)
+  await saveAll(KEYS.incomes, [...byId.values()])
+}
+
+export async function updateLocalIncome(id: string, changes: any): Promise<void> {
+  const all = await getAll<any>(KEYS.incomes)
+  const idx = all.findIndex(i => i.id === id)
+  if (idx >= 0) Object.assign(all[idx], changes)
+  await saveAll(KEYS.incomes, all)
+}
+
+export async function deleteLocalIncome(id: string): Promise<void> {
+  const all = await getAll<any>(KEYS.incomes)
+  await saveAll(KEYS.incomes, all.filter(i => i.id !== id))
+}
+
+// Stored as a single object, not a list like the other keys. The id check keeps
+// one account's profile from showing under another on a shared browser.
+export async function getLocalProfile(userId: string): Promise<any | null> {
+  const raw = await AsyncStorage.getItem(KEYS.profile)
+  const profile = raw ? JSON.parse(raw) : null
+  return profile?.id === userId ? profile : null
 }
 
 export async function saveLocalProfile(profile: any): Promise<void> {
@@ -98,17 +122,28 @@ export async function saveLocalProfile(profile: any): Promise<void> {
 }
 
 export async function updateLocalProfileField(id: string, field: string, value: any): Promise<void> {
-  const profile = await getOne<any>(KEYS.profile)
+  const profile = await getLocalProfile(id)
   if (profile) {
     profile[field] = value
     await saveLocalProfile(profile)
   }
 }
 
+// Each queue write reads the whole list and stores it back. One at a time, or a
+// change added while another is being removed would be overwritten.
+let queueWrite: Promise<unknown> = Promise.resolve()
+function writeQueue(update: (all: any[]) => any[]): Promise<void> {
+  const next = queueWrite.then(async () => saveAll(KEYS.pendingChanges, update(await getAll<any>(KEYS.pendingChanges))))
+  queueWrite = next.catch(() => {})
+  return next
+}
+
 export async function addPendingChange(tableName: string, operation: string, recordId: string | null, data: any): Promise<void> {
-  const all = await getAll<any>(KEYS.pendingChanges)
-  all.push({ id: Date.now(), table_name: tableName, operation, record_id: recordId, data: JSON.stringify(data), created_at: new Date().toISOString() })
-  await saveAll(KEYS.pendingChanges, all)
+  await writeQueue(all => [...all, {
+    // Unique even for two changes in the same millisecond: removal goes by id.
+    id: Math.max(Date.now(), (all[all.length - 1]?.id ?? 0) + 1),
+    table_name: tableName, operation, record_id: recordId, data: JSON.stringify(data), created_at: new Date().toISOString(),
+  }])
 }
 
 export async function getPendingChanges(): Promise<any[]> {
@@ -116,12 +151,11 @@ export async function getPendingChanges(): Promise<any[]> {
 }
 
 export async function removePendingChange(id: number): Promise<void> {
-  const all = await getAll<any>(KEYS.pendingChanges)
-  await saveAll(KEYS.pendingChanges, all.filter(c => c.id !== id))
+  await writeQueue(all => all.filter(c => c.id !== id))
 }
 
 export async function clearPendingChanges(): Promise<void> {
-  await saveAll(KEYS.pendingChanges, [])
+  await writeQueue(() => [])
 }
 
 /** Wipes everything cached on this device, the sync queue included. */

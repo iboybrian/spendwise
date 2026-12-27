@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import {
     View, Text, StyleSheet, ScrollView, TouchableOpacity,
-    ActivityIndicator, Modal, Pressable, TextInput, Alert, Platform, RefreshControl
+    ActivityIndicator, Modal, Pressable, TextInput, Alert, Platform, RefreshControl, useWindowDimensions
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useRouter } from 'expo-router';
@@ -17,11 +17,14 @@ import { Skeleton, SkeletonRows } from '@/components/skeleton';
 import * as haptics from '@/lib/haptics';
 import { checkIsOnline } from '@/lib/connectivity';
 import { toLocalDateStr, startOfWeek } from '@/lib/dates';
-import { useColorScheme } from '@/hooks/use-color-scheme';
+import { matchesSearch } from '@/lib/search';
+import { Field } from '@/components/field';
+import { Screen } from '@/components/screen';
+import { FONT, RADIUS, cardShadow, useTheme } from '@/lib/theme';
 import {
     Plus, Coffee, Car, Film, Heart, ShoppingBag,
     Home as HomeIcon, Book, Package, Trash2, X,
-    ChevronDown, Check, RefreshCw, Zap, Pencil
+    ChevronDown, ChevronRight, Check, RefreshCw, Zap, Pencil, Search
 } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
 import { PieChart } from 'react-native-gifted-charts';
@@ -41,6 +44,18 @@ const COLOR_PRESETS = [
   '#14B8A6', '#6366F1', '#F59E0B', '#10B981', '#8B5CF6',
   '#06B6D4', '#E11D48', '#84CC16', '#F43F5E', '#0EA5E9',
 ];
+
+// Search covers the whole history, with every matching day open. A daily recurring
+// charge can match hundreds of days, so results are rendered a page at a time.
+const SEARCH_PAGE_DAYS = 30;
+
+const sumAmounts = (rows: any[]) => rows.reduce((sum, e) => sum + Number(e.amount), 0);
+
+const toggled = (set: Set<string>, key: string) => {
+    const next = new Set(set);
+    if (!next.delete(key)) next.add(key);
+    return next;
+};
 
 const CURRENCY_SYMBOLS: Record<string, string> = {
     USD: '$', GTQ: 'Q', CAD: 'CA$', BRL: 'R$', HNL: 'L',
@@ -63,7 +78,9 @@ const getCategoryIcon = (category: string, color: string, size = 20) => {
 export default function ExpensesScreen() {
     const { profile } = useStore();
     const router = useRouter();
-    const colorScheme = useColorScheme();
+    const c = useTheme();
+    // A full-size donut covers the legend on narrow phones.
+    const pieRadius = useWindowDimensions().width < 360 ? 60 : 75;
     const { t } = useTranslation();
 
     const [expenses, setExpenses] = useState<any[]>([]);
@@ -74,6 +91,26 @@ export default function ExpensesScreen() {
     const loadedFromNetwork = useRef(false);
     // Day the recurring generator last ran; it only has new work once per day.
     const recurringCheckedOn = useRef<string | null>(null);
+
+    // Days whose recurring charges are expanded. They start collapsed; while
+    // searching they start open, so matches are visible.
+    const [openDays, setOpenDays] = useState<Set<string>>(new Set());
+    const [search, setSearch] = useState('');
+    const [closedInSearch, setClosedInSearch] = useState<Set<string>>(new Set());
+    const [searchDays, setSearchDays] = useState(SEARCH_PAGE_DAYS);
+    const searching = search.trim() !== '';
+
+    const changeSearch = (text: string) => {
+        setSearch(text);
+        setClosedInSearch(new Set());
+        setSearchDays(SEARCH_PAGE_DAYS);
+    };
+
+    const toggleRecurring = (date: string) => {
+        haptics.select();
+        if (searching) setClosedInSearch(cur => toggled(cur, date));
+        else setOpenDays(cur => toggled(cur, date));
+    };
 
     // Date slicer and chart state
     const [slicerRange, setSlicerRange] = useState<string>('This Week');
@@ -141,15 +178,6 @@ export default function ExpensesScreen() {
     const [showEditCatPicker, setShowEditCatPicker] = useState(false);
     const [isUpdating, setIsUpdating] = useState(false);
 
-    const isDark = colorScheme === 'dark';
-    const bgColor = isDark ? '#121212' : '#F9FAFB';
-    const cardBg = isDark ? '#1E1E1E' : '#FFFFFF';
-    const textColor = isDark ? '#FFFFFF' : '#111827';
-    const secondaryText = isDark ? '#9CA3AF' : '#6B7280';
-    const primaryColor = '#4F46E5';
-    const borderColor = isDark ? '#333333' : '#E0E0E0';
-    const inputBg = isDark ? '#2D2D44' : '#F3F4F6';
-    const modalBg = isDark ? '#1A1A2E' : '#FFFFFF';
 
     useEffect(() => {
         setPeriodItems([
@@ -479,22 +507,31 @@ export default function ExpensesScreen() {
     };
     const periodTotal = summaryData.reduce((acc, curr) => acc + (Number(curr.total) || 0), 0);
     const selectedSlice = summaryData.find((d) => d.category === selectedCategory);
+    const pieAmount = formatCurrency(selectedSlice ? selectedSlice.total : periodTotal);
 
     // Group expenses by date. Scoped to the selected period like the chart above:
     // rendering every expense ever kept growing (recurring costs add a row a day)
     // until the whole screen crawled, and it disagreed with the chart total.
-    const { grouped, sortedDates } = useMemo(() => {
+    // A search ignores the period: looking for "uber" should find last month's too.
+    const { grouped, sortedDates, matchCount, matchTotal } = useMemo(() => {
         const grouped: Record<string, any[]> = {};
+        let matchCount = 0;
+        let matchTotal = 0;
         expenses
-            .filter(e => e.date >= rangeStart && e.date <= rangeEnd)
+            .filter(e => searching
+                ? matchesSearch(search, [e.description, e.category, categoryLabel(e.category)], Number(e.amount))
+                : e.date >= rangeStart && e.date <= rangeEnd)
             .filter(e => !selectedCategory || e.category === selectedCategory)
             .forEach(e => {
                 const d = e.date;
                 if (!grouped[d]) grouped[d] = [];
                 grouped[d].push(e);
+                matchCount += 1;
+                matchTotal += Number(e.amount);
             });
-        return { grouped, sortedDates: Object.keys(grouped).sort((a, b) => b.localeCompare(a)) };
-    }, [expenses, rangeStart, rangeEnd, selectedCategory]);
+        return { grouped, sortedDates: Object.keys(grouped).sort((a, b) => b.localeCompare(a)), matchCount, matchTotal };
+    }, [expenses, rangeStart, rangeEnd, selectedCategory, search, searching]);
+    const shownDates = searching ? sortedDates.slice(0, searchDays) : sortedDates;
 
     // Reusable category picker modal content
     const getCatColor = (cat: string) => CATEGORY_COLORS[cat] || customCategoryColors[cat] || '#6B7280';
@@ -519,47 +556,47 @@ export default function ExpensesScreen() {
         return (
         <>
             <TouchableOpacity
-                style={[styles.dropdownBtn, { backgroundColor: inputBg, borderColor }]}
+                style={[styles.dropdownBtn, { backgroundColor: c.card, borderColor: c.inputBorder }]}
                 onPress={() => setShow(!show)}
             >
                 <View style={styles.dropdownRow}>
-                    {getCategoryIcon(value, primaryColor)}
-                    <Text style={[styles.dropdownText, { color: textColor }]}>{value}</Text>
+                    {getCategoryIcon(value, c.accent)}
+                    <Text style={[styles.dropdownText, { color: c.text }]}>{value}</Text>
                 </View>
-                <ChevronDown color={secondaryText} size={20} />
+                <ChevronDown color={c.muted} size={20} />
             </TouchableOpacity>
             {show && (
-                <View style={[styles.pickerList, { backgroundColor: inputBg, borderColor, zIndex: 9999 }]}>
+                <View style={[styles.pickerList, { backgroundColor: c.card, borderColor: c.border, zIndex: 9999 }]}>
                     <ScrollView style={{ maxHeight: 220 }} nestedScrollEnabled>
                         {allCats.map(cat => (
                             <TouchableOpacity
                                 key={cat}
-                                style={[styles.pickerItem, value === cat && { backgroundColor: isDark ? '#2D2D44' : '#E0E7FF' }]}
+                                style={[styles.pickerItem, value === cat && { backgroundColor: c.soft }]}
                                 onPress={() => { onChange(cat); setShow(false); setShowAddCustomCat(false); }}
                             >
                                 <View style={styles.dropdownRow}>
-                                    {getCategoryIcon(cat, value === cat ? primaryColor : secondaryText)}
-                                    <Text style={[styles.pickerItemText, { color: value === cat ? primaryColor : textColor }]}>{cat}</Text>
+                                    {getCategoryIcon(cat, value === cat ? c.accent : c.muted)}
+                                    <Text style={[styles.pickerItemText, { color: value === cat ? c.accent : c.text }]}>{cat}</Text>
                                 </View>
-                                {value === cat && <Check color={primaryColor} size={16} />}
+                                {value === cat && <Check color={c.accent} size={16} />}
                             </TouchableOpacity>
                         ))}
                         {!showAddCustomCat ? (
                             <TouchableOpacity
-                                style={[styles.pickerItem, { marginTop: 8, borderTopWidth: 1, borderTopColor: borderColor }]}
+                                style={[styles.pickerItem, { marginTop: 8, borderTopWidth: 1, borderTopColor: c.border }]}
                                 onPress={() => setShowAddCustomCat(true)}
                             >
                                 <View style={styles.dropdownRow}>
-                                    <Plus color={primaryColor} size={20} />
-                                    <Text style={[styles.pickerItemText, { color: primaryColor }]}>Agregar Personalizado</Text>
+                                    <Plus color={c.accent} size={20} />
+                                    <Text style={[styles.pickerItemText, { color: c.accent }]}>Agregar Personalizado</Text>
                                 </View>
                             </TouchableOpacity>
                         ) : (
-                            <View style={[styles.pickerItem, { flexDirection: 'column', alignItems: 'stretch', marginTop: 8, borderTopWidth: 1, borderTopColor: borderColor }]}>
+                            <View style={[styles.pickerItem, { flexDirection: 'column', alignItems: 'stretch', marginTop: 8, borderTopWidth: 1, borderTopColor: c.border }]}>
                                 <TextInput
-                                    style={{ color: textColor, height: 40, borderWidth: 1, borderColor, borderRadius: 8, paddingHorizontal: 8, marginBottom: 8 }}
+                                    style={{ color: c.text, fontFamily: FONT.regular, height: 40, borderWidth: 1, borderColor: c.inputBorder, borderRadius: 8, paddingHorizontal: 8, marginBottom: 8 }}
                                     placeholder="Nueva Categoría"
-                                    placeholderTextColor={secondaryText}
+                                    placeholderTextColor={c.muted}
                                     value={customCatInput}
                                     onChangeText={setCustomCatInput}
                                     autoFocus
@@ -583,8 +620,8 @@ export default function ExpensesScreen() {
                                         />
                                     ))}
                                 </View>
-                                <TouchableOpacity style={{ backgroundColor: primaryColor, borderRadius: 8, padding: 8, alignItems: 'center' }} onPress={handleAddCustomCategory}>
-                                    <Text style={{ color: '#fff', fontWeight: 'bold' }}>Guardar</Text>
+                                <TouchableOpacity style={{ backgroundColor: c.primary, borderRadius: RADIUS.icon, padding: 10, alignItems: 'center' }} onPress={handleAddCustomCategory}>
+                                    <Text style={{ color: '#fff', fontFamily: FONT.semibold }}>Guardar</Text>
                                 </TouchableOpacity>
                             </View>
                         )}
@@ -595,16 +632,39 @@ export default function ExpensesScreen() {
         );
     };
 
+    const renderExpense = (expense: any, nested = false) => (
+        <TouchableOpacity
+            key={expense.id}
+            style={[styles.expenseItem, { borderBottomColor: c.border }, nested && styles.nestedItem]}
+            onPress={() => { haptics.tap(); handleExpenseLongPress(expense); }}
+            onLongPress={() => handleExpenseLongPress(expense)}
+            activeOpacity={0.7}
+        >
+            <View style={[styles.iconBox, { backgroundColor: getCatColor(expense.category) }]}>
+                {getCategoryIcon(expense.category, '#FFF')}
+            </View>
+            <View style={styles.expenseInfo}>
+                <Text style={[styles.expenseTitle, { color: c.text }]} numberOfLines={1}>
+                    {expense.description}
+                </Text>
+                <Text style={[styles.expenseCategory, { color: c.muted }]}>
+                    {categoryLabel(expense.category)}
+                    {expense.recurring_expense_id ? ` · ${t('expenses.monthlyLabel')}` : ''}
+                </Text>
+            </View>
+            <Text style={[styles.expenseAmount, { color: c.text }]}>
+                -{formatCurrency(Number(expense.amount))}
+            </Text>
+        </TouchableOpacity>
+    );
+
     return (
-        <View style={[styles.container, { backgroundColor: bgColor }]}>
+        <Screen title={t('expenses.title')}>
             <ScrollView
                 contentContainerStyle={styles.scrollContent}
-                refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={primaryColor} colors={[primaryColor]} />}
+                keyboardShouldPersistTaps="handled"
+                refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.accent} colors={[c.accent]} />}
             >
-                {/* Header */}
-                <View style={[styles.header, { backgroundColor: cardBg, borderBottomColor: borderColor }]}>
-                    <Text style={[styles.headerTitle, { color: textColor }]}>{t('expenses.title')}</Text>
-                </View>
 
                 {/* ====== Filters ====== */}
                 <View style={[styles.filtersContainer, { zIndex: 3000 }]}>
@@ -619,10 +679,10 @@ export default function ExpensesScreen() {
                             onChangeValue={(val) => {
                                 if (val === 'Custom Range') setShowCustomDateModal(true);
                             }}
-                            theme={isDark ? "DARK" : "LIGHT"}
-                            style={{ backgroundColor: inputBg, borderColor }}
-                            dropDownContainerStyle={{ backgroundColor: inputBg, borderColor }}
-                            textStyle={{ color: textColor }}
+                            theme={c.isDark ? "DARK" : "LIGHT"}
+                            style={{ backgroundColor: c.card, borderColor: c.inputBorder, borderRadius: RADIUS.card, minHeight: 48, paddingHorizontal: 16 }}
+                            dropDownContainerStyle={{ backgroundColor: c.card, borderColor: c.inputBorder, borderRadius: RADIUS.card }}
+                            textStyle={{ color: c.text, fontFamily: FONT.regular, fontSize: 15 }}
                         />
                     </View>
                     <View style={[styles.dropdownWrapper, { zIndex: 2000, marginTop: 10 }]}>
@@ -636,24 +696,24 @@ export default function ExpensesScreen() {
                                 setSelectedCategory(val === 'All' ? null : val);
                             }}
                             setItems={setCategoryItems}
-                            theme={isDark ? "DARK" : "LIGHT"}
-                            style={{ backgroundColor: inputBg, borderColor }}
-                            dropDownContainerStyle={{ backgroundColor: inputBg, borderColor }}
-                            textStyle={{ color: textColor }}
+                            theme={c.isDark ? "DARK" : "LIGHT"}
+                            style={{ backgroundColor: c.card, borderColor: c.inputBorder, borderRadius: RADIUS.card, minHeight: 48, paddingHorizontal: 16 }}
+                            dropDownContainerStyle={{ backgroundColor: c.card, borderColor: c.inputBorder, borderRadius: RADIUS.card }}
+                            textStyle={{ color: c.text, fontFamily: FONT.regular, fontSize: 15 }}
                         />
                     </View>
                 </View>
 
                 {/* ====== Slicer & Chart ====== */}
-                <View style={[styles.chartContainer, { backgroundColor: cardBg, borderBottomColor: borderColor }]}>
+                <View style={[styles.chartContainer, { backgroundColor: c.card }]}>
 
                     <View style={styles.chartWrapper}>
                         {loading ? (
                             <View style={styles.chartRow}>
-                                <Skeleton color={isDark ? '#2A2A2A' : '#E5E7EB'} style={{ width: 150, height: 150, borderRadius: 75 }} />
+                                <Skeleton color={c.skeleton} style={{ width: pieRadius * 2, height: pieRadius * 2, borderRadius: pieRadius }} />
                                 <View style={[styles.legendCol, { gap: 12 }]}>
                                     {[0, 1, 2].map((i) => (
-                                        <Skeleton key={i} color={isDark ? '#2A2A2A' : '#E5E7EB'} style={{ height: 28, borderRadius: 8 }} />
+                                        <Skeleton key={i} color={c.skeleton} style={{ height: 28, borderRadius: 8 }} />
                                     ))}
                                 </View>
                             </View>
@@ -662,9 +722,9 @@ export default function ExpensesScreen() {
                                 <View style={styles.chartCol}>
                                     <PieChart
                                         donut
-                                        innerRadius={55}
-                                        radius={75}
-                                        innerCircleColor={cardBg}
+                                        innerRadius={pieRadius - 20}
+                                        radius={pieRadius}
+                                        innerCircleColor={c.card}
                                         data={summaryData.map(item => ({
                                             value: Number(item.total) || 0,
                                             color: getCatColor(item.category),
@@ -675,11 +735,11 @@ export default function ExpensesScreen() {
                                         extraRadius={6}
                                         onPress={(_: unknown, index: number) => toggleCategory(summaryData[index].category)}
                                         centerLabelComponent={() => (
-                                            <View style={{ justifyContent: 'center', alignItems: 'center', maxWidth: 100 }}>
-                                                <Text style={{ fontSize: 16, color: textColor, fontWeight: 'bold' }} numberOfLines={1} adjustsFontSizeToFit>
-                                                    {formatCurrency(selectedSlice ? selectedSlice.total : periodTotal)}
+                                            <View style={{ justifyContent: 'center', alignItems: 'center', maxWidth: pieRadius * 2 - 50 }}>
+                                                <Text style={{ fontSize: pieRadius < 75 || pieAmount.length > 10 ? 13 : 16, color: c.text, fontFamily: FONT.semibold, textAlign: 'center' }} numberOfLines={2}>
+                                                    {pieAmount}
                                                 </Text>
-                                                <Text style={{ fontSize: 11, color: secondaryText }} numberOfLines={1}>
+                                                <Text style={{ fontSize: 11, fontFamily: FONT.regular, color: c.muted }} numberOfLines={1}>
                                                     {selectedSlice ? categoryLabel(selectedSlice.category) : 'Total'}
                                                 </Text>
                                             </View>
@@ -702,10 +762,10 @@ export default function ExpensesScreen() {
                                                 >
                                                     <View style={[styles.legendColor, { backgroundColor: getCatColor(item.category) }]} />
                                                     <View style={{ flex: 1 }}>
-                                                        <Text style={{ color: textColor, fontSize: 13, fontWeight: selectedCategory === item.category ? '700' : '500' }}>
+                                                        <Text style={{ color: c.text, fontSize: 13, fontFamily: selectedCategory === item.category ? FONT.semibold : FONT.medium }}>
                                                             {categoryLabel(item.category)}
                                                         </Text>
-                                                        <Text style={{ color: secondaryText, fontSize: 11 }}>
+                                                        <Text style={{ color: c.muted, fontFamily: FONT.regular, fontSize: 11 }}>
                                                             {formatCurrency(val)} ({perc}%)
                                                         </Text>
                                                     </View>
@@ -716,7 +776,7 @@ export default function ExpensesScreen() {
                                 </View>
                             </View>
                         ) : (
-                            <Text style={[{ color: secondaryText, textAlign: 'center', marginTop: 20 }]}>{t('expenses.noDataPeriod')}</Text>
+                            <Text style={[{ color: c.muted, fontFamily: FONT.regular, textAlign: 'center' }]}>{t('expenses.noDataPeriod')}</Text>
                         )}
                     </View>
                 </View>
@@ -724,7 +784,7 @@ export default function ExpensesScreen() {
                 {/* ====== Quick Add Buttons ====== */}
                 <View style={styles.actionButtons}>
                     <TouchableOpacity
-                        style={[styles.actionBtn, { backgroundColor: primaryColor }]}
+                        style={[styles.actionBtn, { backgroundColor: c.primary }]}
                         onPress={() => setShowAddModal(true)}
                     >
                         <Zap color="#FFF" size={18} />
@@ -732,31 +792,59 @@ export default function ExpensesScreen() {
                     </TouchableOpacity>
 
                     <TouchableOpacity
-                        style={[styles.actionBtn, { backgroundColor: '#10B981' }]}
+                        style={[styles.actionBtn, { backgroundColor: c.soft }]}
                         onPress={() => setShowRecurringModal(true)}
                     >
-                        <RefreshCw color="#FFF" size={18} />
-                        <Text style={styles.actionBtnText}>{t('expenses.addMonthly')}</Text>
+                        <RefreshCw color={c.accent} size={18} />
+                        <Text style={[styles.actionBtnText, { color: c.accent }]}>{t('expenses.addMonthly')}</Text>
                     </TouchableOpacity>
                 </View>
 
-                {/* ====== Active Recurring Expenses ====== */}
-                {recurringExpenses.length > 0 && (
+                {/* ====== Search ====== */}
+                <View style={styles.section}>
+                    <Field
+                        left={<Search color={c.muted} size={18} />}
+                        placeholder={t('expenses.searchPlaceholder')}
+                        value={search}
+                        onChangeText={changeSearch}
+                        autoCorrect={false}
+                        returnKeyType="search"
+                        right={search !== '' && (
+                            <TouchableOpacity
+                                hitSlop={12}
+                                onPress={() => changeSearch('')}
+                                accessibilityRole="button"
+                                accessibilityLabel={t('expenses.clearSearch')}
+                            >
+                                <X color={c.muted} size={18} />
+                            </TouchableOpacity>
+                        )}
+                    />
+                    {searching && matchCount > 0 && (
+                        <Text style={[styles.searchSummary, { color: c.muted }]}>
+                            {t('expenses.searchResults', { count: matchCount, total: formatCurrency(matchTotal) })}
+                        </Text>
+                    )}
+                </View>
+
+                {/* ====== Active Recurring Expenses ======
+                    Hidden while searching so results sit right under the search bar. */}
+                {!searching && recurringExpenses.length > 0 && (
                     <View style={styles.section}>
-                        <Text style={[styles.sectionTitle, { color: secondaryText }]}>{t('expenses.recurringTitle')}</Text>
-                        <View style={[styles.card, { backgroundColor: cardBg }]}>
+                        <Text style={[styles.sectionTitle, { color: c.muted }]}>{t('expenses.recurringTitle')}</Text>
+                        <View style={[styles.card, { backgroundColor: c.card }]}>
                             {recurringExpenses.map((rec, i) => {
                                 const daysInMonth = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0).getDate();
                                 const dailyAmt = Number(rec.amount) / daysInMonth;
                                 return (
                                     <View key={rec.id} style={[
                                         styles.recurringRow,
-                                        i < recurringExpenses.length - 1 && { borderBottomWidth: 1, borderBottomColor: borderColor }
+                                        i < recurringExpenses.length - 1 && { borderBottomWidth: 1, borderBottomColor: c.border }
                                     ]}>
                                         <View style={[styles.catDot, { backgroundColor: getCatColor(rec.category) }]} />
                                         <View style={styles.recurringInfo}>
-                                            <Text style={[styles.recurringName, { color: textColor }]}>{rec.description}</Text>
-                                            <Text style={[styles.recurringDetail, { color: secondaryText }]}>
+                                            <Text style={[styles.recurringName, { color: c.text }]}>{rec.description}</Text>
+                                            <Text style={[styles.recurringDetail, { color: c.muted }]}>
                                                 {formatCurrency(Number(rec.amount))}{t('expenses.perMonth')} · {formatCurrency(dailyAmt)}{t('expenses.perDay')} · {categoryLabel(rec.category)}
                                             </Text>
                                         </View>
@@ -764,7 +852,7 @@ export default function ExpensesScreen() {
                                             hitSlop={12}
                                             onPress={() => deactivateRecurring(rec.id, rec.description)}
                                         >
-                                            <Trash2 color="#EF4444" size={18} />
+                                            <Trash2 color={c.negative} size={18} />
                                         </TouchableOpacity>
                                     </View>
                                 );
@@ -777,53 +865,69 @@ export default function ExpensesScreen() {
 
                 {/* ====== Expense List ====== */}
                 <View style={styles.section}>
-                    <Text style={[styles.sectionTitle, { color: secondaryText }]}>{t('expenses.recentTitle')}</Text>
+                    <Text style={[styles.sectionTitle, { color: c.muted }]}>{t('expenses.recentTitle')}</Text>
                     {loading ? (
-                        <View style={{ paddingHorizontal: 20, marginTop: 8 }}>
-                            <SkeletonRows color={isDark ? '#2A2A2A' : '#E5E7EB'} rowColor={cardBg} />
+                        <View>
+                            <SkeletonRows color={c.skeleton} />
                         </View>
                     ) : sortedDates.length === 0 ? (
-                        <View style={[styles.emptyState, { backgroundColor: cardBg }]}>
-                            <Text style={[styles.emptyText, { color: secondaryText }]}>
-                                {expenses.length === 0 ? t('expenses.emptyExpenses') : t('expenses.noDataPeriod')}
+                        <View style={[styles.emptyState, { backgroundColor: c.card }]}>
+                            <Text style={[styles.emptyText, { color: c.muted }]}>
+                                {expenses.length === 0 ? t('expenses.emptyExpenses')
+                                    : searching ? t('expenses.noSearchResults', { query: search.trim() })
+                                    : t('expenses.noDataPeriod')}
                             </Text>
                         </View>
                     ) : (
-                        sortedDates.map(date => (
-                            <View key={date}>
-                                <View style={styles.dateRow}>
-                                    <Text style={[styles.dateLabel, { color: secondaryText }]}>{formatDay(date)}</Text>
-                                    <Text style={[styles.dateLabel, { color: secondaryText }]}>
-                                        {formatCurrency(grouped[date].reduce((sum, e) => sum + Number(e.amount), 0))}
-                                    </Text>
-                                </View>
-                                {grouped[date].map((expense) => (
-                                    <TouchableOpacity
-                                        key={expense.id}
-                                        style={[styles.expenseItem, { backgroundColor: cardBg }]}
-                                        onPress={() => { haptics.tap(); handleExpenseLongPress(expense); }}
-                                        onLongPress={() => handleExpenseLongPress(expense)}
-                                        activeOpacity={0.7}
-                                    >
-                                        <View style={[styles.iconBox, { backgroundColor: getCatColor(expense.category) + (isDark ? '33' : '1F') }]}>
-                                            {getCategoryIcon(expense.category, getCatColor(expense.category))}
+                        <>
+                            {shownDates.map(date => {
+                                const recurring = grouped[date].filter(e => e.recurring_expense_id);
+                                const isOpen = searching ? !closedInSearch.has(date) : openDays.has(date);
+                                const Chevron = isOpen ? ChevronDown : ChevronRight;
+                                return (
+                                    <View key={date}>
+                                        <View style={styles.dateRow}>
+                                            <Text style={[styles.dateLabel, { color: c.muted }]}>{formatDay(date)}</Text>
+                                            <Text style={[styles.dateLabel, { color: c.muted }]}>{formatCurrency(sumAmounts(grouped[date]))}</Text>
                                         </View>
-                                        <View style={styles.expenseInfo}>
-                                            <Text style={[styles.expenseTitle, { color: textColor }]} numberOfLines={1}>
-                                                {expense.description}
-                                            </Text>
-                                            <Text style={[styles.expenseCategory, { color: secondaryText }]}>
-                                                {categoryLabel(expense.category)}
-                                                {expense.recurring_expense_id ? ` · ${t('expenses.monthlyLabel')}` : ''}
-                                            </Text>
-                                        </View>
-                                        <Text style={[styles.expenseAmount, { color: textColor }]}>
-                                            -{formatCurrency(Number(expense.amount))}
-                                        </Text>
-                                    </TouchableOpacity>
-                                ))}
-                            </View>
-                        ))
+                                        {grouped[date].filter(e => !e.recurring_expense_id).map(e => renderExpense(e))}
+                                        {recurring.length > 0 && (
+                                            <TouchableOpacity
+                                                style={[styles.expenseItem, { borderBottomColor: c.border }]}
+                                                onPress={() => toggleRecurring(date)}
+                                                activeOpacity={0.7}
+                                                accessibilityRole="button"
+                                                aria-expanded={isOpen}
+                                            >
+                                                <View style={[styles.iconBox, { backgroundColor: c.primary }]}>
+                                                    <RefreshCw color="#FFF" size={20} />
+                                                </View>
+                                                <View style={styles.expenseInfo}>
+                                                    <Text style={[styles.expenseTitle, { color: c.text }]}>{t('expenses.recurringGroup')}</Text>
+                                                    <Text style={[styles.expenseCategory, { color: c.muted }]}>
+                                                        {t('expenses.expenseCount', { count: recurring.length })}
+                                                    </Text>
+                                                </View>
+                                                <Text style={[styles.expenseAmount, { color: c.text, marginRight: 6 }]}>
+                                                    -{formatCurrency(sumAmounts(recurring))}
+                                                </Text>
+                                                <Chevron color={c.muted} size={20} />
+                                            </TouchableOpacity>
+                                        )}
+                                        {isOpen && recurring.map(e => renderExpense(e, true))}
+                                    </View>
+                                );
+                            })}
+                            {shownDates.length < sortedDates.length && (
+                                <TouchableOpacity
+                                    style={styles.showMore}
+                                    onPress={() => setSearchDays(n => n + SEARCH_PAGE_DAYS)}
+                                    accessibilityRole="button"
+                                >
+                                    <Text style={[styles.filterText, { color: c.accent }]}>{t('expenses.showMore')}</Text>
+                                </TouchableOpacity>
+                            )}
+                        </>
                     )}
                 </View>
             </ScrollView>
@@ -831,29 +935,23 @@ export default function ExpensesScreen() {
             {/* ====== CUSTOM DATE MODAL ====== */}
             <Modal visible={showCustomDateModal} transparent animationType="slide">
                 <View style={styles.modalOverlay}>
-                    <View style={[styles.modalCard, { backgroundColor: modalBg }]}>
-                        <Text style={[styles.modalTitle, { color: textColor, marginBottom: 16 }]}>{t('periods.customRange')}</Text>
+                    <View style={[styles.modalCard, { backgroundColor: c.card }]}>
+                        <Text style={[styles.modalTitle, { color: c.text, marginBottom: 16 }]}>{t('periods.customRange')}</Text>
                         
-                        <Text style={[styles.fieldLabel, { color: secondaryText }]}>Start Date (YYYY-MM-DD)</Text>
-                        <View style={[styles.modalInput, { backgroundColor: inputBg, borderColor, marginBottom: 12 }]}>
-                            <TextInput
-                                style={[styles.modalTextInput, { color: textColor }]}
-                                placeholder="2024-01-01" placeholderTextColor={secondaryText}
-                                value={customStart} onChangeText={setCustomStart}
-                            />
-                        </View>
+                        <Text style={[styles.fieldLabel, { color: c.muted }]}>Start Date (YYYY-MM-DD)</Text>
+                        <Field
+                            placeholder="2024-01-01"
+                            value={customStart} onChangeText={setCustomStart}
+                        />
 
-                        <Text style={[styles.fieldLabel, { color: secondaryText }]}>End Date (YYYY-MM-DD)</Text>
-                        <View style={[styles.modalInput, { backgroundColor: inputBg, borderColor }]}>
-                            <TextInput
-                                style={[styles.modalTextInput, { color: textColor }]}
-                                placeholder="2024-12-31" placeholderTextColor={secondaryText}
-                                value={customEnd} onChangeText={setCustomEnd}
-                            />
-                        </View>
+                        <Text style={[styles.fieldLabel, { color: c.muted }]}>End Date (YYYY-MM-DD)</Text>
+                        <Field
+                            placeholder="2024-12-31"
+                            value={customEnd} onChangeText={setCustomEnd}
+                        />
 
                         <TouchableOpacity
-                            style={[styles.saveBtn, { backgroundColor: primaryColor }]}
+                            style={[styles.saveBtn, { backgroundColor: c.primary }]}
                             onPress={() => {
                                 setShowCustomDateModal(false);
                             }}
@@ -862,7 +960,7 @@ export default function ExpensesScreen() {
                         </TouchableOpacity>
                         
                         <TouchableOpacity style={{ marginTop: 16, alignItems: 'center' }} onPress={() => setShowCustomDateModal(false)}>
-                            <Text style={{ color: secondaryText, fontSize: 16 }}>{t('common.cancel')}</Text>
+                            <Text style={{ color: c.muted, fontFamily: FONT.medium, fontSize: 15 }}>{t('common.cancel')}</Text>
                         </TouchableOpacity>
                     </View>
                 </View>
@@ -871,37 +969,31 @@ export default function ExpensesScreen() {
             {/* ====== ADD SPONTANEOUS EXPENSE MODAL ====== */}
             <Modal visible={showAddModal} transparent animationType="slide" onRequestClose={() => setShowAddModal(false)}>
                 <Pressable style={styles.modalOverlay} onPress={() => { setShowAddModal(false); setShowCatPicker(false); }}>
-                    <Pressable style={[styles.modalCard, { backgroundColor: modalBg }]} onPress={() => setShowCatPicker(false)}>
+                    <Pressable style={[styles.modalCard, { backgroundColor: c.card }]} onPress={() => setShowCatPicker(false)}>
                         <View style={styles.modalHeader}>
-                            <Text style={[styles.modalTitle, { color: textColor }]}>{t('expenses.addExpense')}</Text>
-                            <TouchableOpacity onPress={() => setShowAddModal(false)}><X color={secondaryText} size={22} /></TouchableOpacity>
+                            <Text style={[styles.modalTitle, { color: c.text }]}>{t('expenses.addExpense')}</Text>
+                            <TouchableOpacity onPress={() => setShowAddModal(false)}><X color={c.muted} size={22} /></TouchableOpacity>
                         </View>
 
-                        <Text style={[styles.fieldLabel, { color: secondaryText }]}>{t('common.amount')}</Text>
-                        <View style={[styles.modalInput, { backgroundColor: inputBg, borderColor }]}>
-                            <Text style={[styles.currencyPfx, { color: secondaryText }]}>{CURRENCY_SYMBOLS[profile?.currency || 'USD'] || '$'}</Text>
-                            <TextInput
-                                style={[styles.modalTextInput, { color: textColor }]}
-                                placeholder="0.00" placeholderTextColor={secondaryText}
-                                value={addAmount} keyboardType="decimal-pad" autoFocus
-                                onChangeText={t => { const f = t.replace(/[^0-9.]/g, ''); if (f.split('.').length <= 2) setAddAmount(f); }}
-                            />
-                        </View>
+                        <Text style={[styles.fieldLabel, { color: c.muted }]}>{t('common.amount')}</Text>
+                        <Field
+                            left={<Text style={[styles.currencyPfx, { color: c.muted }]}>{CURRENCY_SYMBOLS[profile?.currency || 'USD'] || '$'}</Text>}
+                            placeholder="0.00"
+                            value={addAmount} keyboardType="decimal-pad" autoFocus
+                            onChangeText={t => { const f = t.replace(/[^0-9.]/g, ''); if (f.split('.').length <= 2) setAddAmount(f); }}
+                        />
 
-                        <Text style={[styles.fieldLabel, { color: secondaryText }]}>{t('common.description')}</Text>
-                        <View style={[styles.modalInput, { backgroundColor: inputBg, borderColor }]}>
-                            <TextInput
-                                style={[styles.modalTextInput, { color: textColor }]}
-                                placeholder="e.g. Coffee" placeholderTextColor={secondaryText}
-                                value={addDescription} onChangeText={setAddDescription}
-                            />
-                        </View>
+                        <Text style={[styles.fieldLabel, { color: c.muted }]}>{t('common.description')}</Text>
+                        <Field
+                            placeholder="e.g. Coffee"
+                            value={addDescription} onChangeText={setAddDescription}
+                        />
 
-                        <Text style={[styles.fieldLabel, { color: secondaryText }]}>{t('common.category')}</Text>
+                        <Text style={[styles.fieldLabel, { color: c.muted }]}>{t('common.category')}</Text>
                         <CategoryPickerContent value={addCategory} onChange={setAddCategory} show={showCatPicker} setShow={setShowCatPicker} />
 
                         <TouchableOpacity
-                            style={[styles.saveBtn, { backgroundColor: primaryColor, opacity: isSaving ? 0.7 : 1 }]}
+                            style={[styles.saveBtn, { backgroundColor: c.primary, opacity: isSaving ? 0.7 : 1 }]}
                             onPress={handleSaveExpense} disabled={isSaving}
                         >
                             {isSaving ? <ActivityIndicator color="#FFF" /> : <Text style={styles.saveBtnText}>{t('expenses.addExpense')}</Text>}
@@ -913,48 +1005,42 @@ export default function ExpensesScreen() {
             {/* ====== ADD RECURRING EXPENSE MODAL ====== */}
             <Modal visible={showRecurringModal} transparent animationType="slide" onRequestClose={() => setShowRecurringModal(false)}>
                 <Pressable style={styles.modalOverlay} onPress={() => { setShowRecurringModal(false); setShowRecCatPicker(false); }}>
-                    <Pressable style={[styles.modalCard, { backgroundColor: modalBg }]} onPress={() => setShowRecCatPicker(false)}>
+                    <Pressable style={[styles.modalCard, { backgroundColor: c.card }]} onPress={() => setShowRecCatPicker(false)}>
                         <View style={styles.modalHeader}>
-                            <Text style={[styles.modalTitle, { color: textColor }]}>{t('expenses.modalRecurringTitle')}</Text>
-                            <TouchableOpacity onPress={() => setShowRecurringModal(false)}><X color={secondaryText} size={22} /></TouchableOpacity>
+                            <Text style={[styles.modalTitle, { color: c.text }]}>{t('expenses.modalRecurringTitle')}</Text>
+                            <TouchableOpacity onPress={() => setShowRecurringModal(false)}><X color={c.muted} size={22} /></TouchableOpacity>
                         </View>
-                        <Text style={[styles.modalSubtitle, { color: secondaryText }]}>
+                        <Text style={[styles.modalSubtitle, { color: c.muted }]}>
                             {t('expenses.modalRecurringSubtitle')}
                         </Text>
 
-                        <Text style={[styles.fieldLabel, { color: secondaryText }]}>{t('expenses.monthlyAmount')}</Text>
-                        <View style={[styles.modalInput, { backgroundColor: inputBg, borderColor }]}>
-                            <Text style={[styles.currencyPfx, { color: secondaryText }]}>{CURRENCY_SYMBOLS[profile?.currency || 'USD'] || '$'}</Text>
-                            <TextInput
-                                style={[styles.modalTextInput, { color: textColor }]}
-                                placeholder="0.00" placeholderTextColor={secondaryText}
-                                value={recAmount} keyboardType="decimal-pad" autoFocus
-                                onChangeText={t => { const f = t.replace(/[^0-9.]/g, ''); if (f.split('.').length <= 2) setRecAmount(f); }}
-                            />
-                        </View>
+                        <Text style={[styles.fieldLabel, { color: c.muted }]}>{t('expenses.monthlyAmount')}</Text>
+                        <Field
+                            left={<Text style={[styles.currencyPfx, { color: c.muted }]}>{CURRENCY_SYMBOLS[profile?.currency || 'USD'] || '$'}</Text>}
+                            placeholder="0.00"
+                            value={recAmount} keyboardType="decimal-pad" autoFocus
+                            onChangeText={t => { const f = t.replace(/[^0-9.]/g, ''); if (f.split('.').length <= 2) setRecAmount(f); }}
+                        />
 
-                        <Text style={[styles.fieldLabel, { color: secondaryText }]}>{t('common.description')}</Text>
-                        <View style={[styles.modalInput, { backgroundColor: inputBg, borderColor }]}>
-                            <TextInput
-                                style={[styles.modalTextInput, { color: textColor }]}
-                                placeholder="e.g. Netflix, Rent, Internet" placeholderTextColor={secondaryText}
-                                value={recDescription} onChangeText={setRecDescription}
-                            />
-                        </View>
+                        <Text style={[styles.fieldLabel, { color: c.muted }]}>{t('common.description')}</Text>
+                        <Field
+                            placeholder="e.g. Netflix, Rent, Internet"
+                            value={recDescription} onChangeText={setRecDescription}
+                        />
 
-                        <Text style={[styles.fieldLabel, { color: secondaryText }]}>{t('common.category')}</Text>
+                        <Text style={[styles.fieldLabel, { color: c.muted }]}>{t('common.category')}</Text>
                         <CategoryPickerContent value={recCategory} onChange={setRecCategory} show={showRecCatPicker} setShow={setShowRecCatPicker} />
 
                         {recAmount && !isNaN(Number(recAmount)) && (
-                            <View style={[styles.previewBox, { backgroundColor: inputBg }]}>
-                                <Text style={[styles.previewText, { color: primaryColor }]}>
+                            <View style={[styles.previewBox, { backgroundColor: c.soft }]}>
+                                <Text style={[styles.previewText, { color: c.accent }]}>
                                     ≈ {formatCurrency(Number(recAmount) / new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0).getDate())} / day
                                 </Text>
                             </View>
                         )}
 
                         <TouchableOpacity
-                            style={[styles.saveBtn, { backgroundColor: '#10B981', opacity: isSavingRec ? 0.7 : 1 }]}
+                            style={[styles.saveBtn, { backgroundColor: c.primary, opacity: isSavingRec ? 0.7 : 1 }]}
                             onPress={handleSaveRecurring} disabled={isSavingRec}
                         >
                             {isSavingRec ? <ActivityIndicator color="#FFF" /> : <Text style={styles.saveBtnText}>{t('expenses.addMonthly')}</Text>}
@@ -966,23 +1052,23 @@ export default function ExpensesScreen() {
             {/* ====== ACTION SHEET MODAL ====== */}
             <Modal visible={showActionSheet} transparent animationType="fade" onRequestClose={() => setShowActionSheet(false)}>
                 <Pressable style={styles.actionOverlay} onPress={() => setShowActionSheet(false)}>
-                    <Pressable style={[styles.actionSheet, { backgroundColor: modalBg }]}>
-                        <Text style={[styles.actionTitle, { color: secondaryText }]}>
+                    <Pressable style={[styles.actionSheet, { backgroundColor: c.card }]}>
+                        <Text style={[styles.actionTitle, { color: c.muted }]}>
                             {selectedExpense?.description}
                         </Text>
                         <TouchableOpacity style={styles.actionOption} onPress={openEditModal}>
-                            <Pencil color={primaryColor} size={20} />
-                            <Text style={[styles.actionOptionText, { color: textColor }]}>{t('common.edit')}</Text>
+                            <Pencil color={c.accent} size={20} />
+                            <Text style={[styles.actionOptionText, { color: c.text }]}>{t('common.edit')}</Text>
                         </TouchableOpacity>
                         <TouchableOpacity style={styles.actionOption} onPress={() => selectedExpense && deleteExpenseHandler(selectedExpense.id)}>
-                            <Trash2 color="#EF4444" size={20} />
-                            <Text style={[styles.actionOptionText, { color: '#EF4444' }]}>{t('common.delete')}</Text>
+                            <Trash2 color={c.negative} size={20} />
+                            <Text style={[styles.actionOptionText, { color: c.negative }]}>{t('common.delete')}</Text>
                         </TouchableOpacity>
                         <TouchableOpacity
-                            style={[styles.actionCancel, { backgroundColor: inputBg }]}
+                            style={[styles.actionCancel, { backgroundColor: c.soft }]}
                             onPress={() => setShowActionSheet(false)}
                         >
-                            <Text style={[styles.actionCancelText, { color: textColor }]}>{t('common.cancel')}</Text>
+                            <Text style={[styles.actionCancelText, { color: c.text }]}>{t('common.cancel')}</Text>
                         </TouchableOpacity>
                     </Pressable>
                 </Pressable>
@@ -991,37 +1077,31 @@ export default function ExpensesScreen() {
             {/* ====== EDIT EXPENSE MODAL ====== */}
             <Modal visible={showEditModal} transparent animationType="slide" onRequestClose={() => setShowEditModal(false)}>
                 <Pressable style={styles.modalOverlay} onPress={() => { setShowEditModal(false); setShowEditCatPicker(false); }}>
-                    <Pressable style={[styles.modalCard, { backgroundColor: modalBg }]} onPress={() => setShowEditCatPicker(false)}>
+                    <Pressable style={[styles.modalCard, { backgroundColor: c.card }]} onPress={() => setShowEditCatPicker(false)}>
                         <View style={styles.modalHeader}>
-                            <Text style={[styles.modalTitle, { color: textColor }]}>{t('expenses.editExpense')}</Text>
-                            <TouchableOpacity onPress={() => setShowEditModal(false)}><X color={secondaryText} size={22} /></TouchableOpacity>
+                            <Text style={[styles.modalTitle, { color: c.text }]}>{t('expenses.editExpense')}</Text>
+                            <TouchableOpacity onPress={() => setShowEditModal(false)}><X color={c.muted} size={22} /></TouchableOpacity>
                         </View>
 
-                        <Text style={[styles.fieldLabel, { color: secondaryText }]}>{t('common.amount')}</Text>
-                        <View style={[styles.modalInput, { backgroundColor: inputBg, borderColor }]}>
-                            <Text style={[styles.currencyPfx, { color: secondaryText }]}>{CURRENCY_SYMBOLS[profile?.currency || 'USD'] || '$'}</Text>
-                            <TextInput
-                                style={[styles.modalTextInput, { color: textColor }]}
-                                placeholder="0.00" placeholderTextColor={secondaryText}
-                                value={editAmount} keyboardType="decimal-pad"
-                                onChangeText={t => { const f = t.replace(/[^0-9.]/g, ''); if (f.split('.').length <= 2) setEditAmount(f); }}
-                            />
-                        </View>
+                        <Text style={[styles.fieldLabel, { color: c.muted }]}>{t('common.amount')}</Text>
+                        <Field
+                            left={<Text style={[styles.currencyPfx, { color: c.muted }]}>{CURRENCY_SYMBOLS[profile?.currency || 'USD'] || '$'}</Text>}
+                            placeholder="0.00"
+                            value={editAmount} keyboardType="decimal-pad"
+                            onChangeText={t => { const f = t.replace(/[^0-9.]/g, ''); if (f.split('.').length <= 2) setEditAmount(f); }}
+                        />
 
-                        <Text style={[styles.fieldLabel, { color: secondaryText }]}>{t('common.description')}</Text>
-                        <View style={[styles.modalInput, { backgroundColor: inputBg, borderColor }]}>
-                            <TextInput
-                                style={[styles.modalTextInput, { color: textColor }]}
-                                placeholder="e.g. Coffee" placeholderTextColor={secondaryText}
-                                value={editDescription} onChangeText={setEditDescription}
-                            />
-                        </View>
+                        <Text style={[styles.fieldLabel, { color: c.muted }]}>{t('common.description')}</Text>
+                        <Field
+                            placeholder="e.g. Coffee"
+                            value={editDescription} onChangeText={setEditDescription}
+                        />
 
-                        <Text style={[styles.fieldLabel, { color: secondaryText }]}>{t('common.category')}</Text>
+                        <Text style={[styles.fieldLabel, { color: c.muted }]}>{t('common.category')}</Text>
                         <CategoryPickerContent value={editCategory} onChange={setEditCategory} show={showEditCatPicker} setShow={setShowEditCatPicker} />
 
                         <TouchableOpacity
-                            style={[styles.saveBtn, { backgroundColor: primaryColor, opacity: isUpdating ? 0.7 : 1 }]}
+                            style={[styles.saveBtn, { backgroundColor: c.primary, opacity: isUpdating ? 0.7 : 1 }]}
                             onPress={handleSaveEdit} disabled={isUpdating}
                         >
                             {isUpdating ? <ActivityIndicator color="#FFF" /> : <Text style={styles.saveBtnText}>{t('expenses.saveChanges')}</Text>}
@@ -1029,106 +1109,92 @@ export default function ExpensesScreen() {
                     </Pressable>
                 </Pressable>
             </Modal>
-        </View>
+        </Screen>
     );
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1 },
     scrollContent: { paddingBottom: 40 },
-    header: { paddingTop: 60, paddingBottom: 16, alignItems: 'center', borderBottomWidth: 1 },
-    headerTitle: { fontSize: 20, fontWeight: '700' },
 
-    chartContainer: { paddingBottom: 20, borderBottomWidth: 1 },
-    chartWrapper: { alignItems: 'center', justifyContent: 'center', marginTop: 20, minHeight: 200 },
+    chartContainer: { marginHorizontal: 24, marginTop: 8, padding: 16, borderRadius: RADIUS.card, ...cardShadow },
+    chartWrapper: { alignItems: 'center', justifyContent: 'center', minHeight: 170 },
 
-    filtersContainer: { paddingHorizontal: 20, marginTop: 20, marginBottom: 10, position: 'relative' },
+    filtersContainer: { paddingHorizontal: 24, marginTop: 24, marginBottom: 10, position: 'relative' },
     dropdownWrapper: { position: 'relative' },
 
-    chartRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: '100%', paddingHorizontal: 10 },
+    chartRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: '100%' },
     chartCol: { flex: 1, alignItems: 'center', justifyContent: 'center' },
     legendCol: { flex: 1, paddingLeft: 10 },
     legendItem: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
     legendColor: { width: 12, height: 12, borderRadius: 6, marginRight: 8 },
 
-    actionButtons: { flexDirection: 'row', gap: 12, paddingHorizontal: 20, paddingTop: 20 },
+    actionButtons: { flexDirection: 'row', gap: 12, paddingHorizontal: 24, paddingTop: 20 },
     actionBtn: {
         flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
-        gap: 8, height: 48, borderRadius: 14,
+        gap: 6, minHeight: 48, paddingHorizontal: 6, borderRadius: RADIUS.card,
     },
-    actionBtnText: { color: '#FFF', fontSize: 15, fontWeight: '700' },
+    actionBtnText: { color: '#FFF', flexShrink: 1, textAlign: 'center', fontSize: 13, fontFamily: FONT.semibold },
 
-    section: { paddingHorizontal: 20, marginTop: 20 },
-    sectionTitle: { fontSize: 13, fontWeight: '600', letterSpacing: 1, marginBottom: 10 },
+    section: { paddingHorizontal: 24, marginTop: 20 },
+    sectionTitle: { fontFamily: FONT.semibold, fontSize: 13, lineHeight: 18, marginBottom: 10 },
     card: {
-        borderRadius: 20, overflow: 'hidden',
-        shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.05, shadowRadius: 4, elevation: 2,
+        borderRadius: RADIUS.card, overflow: 'hidden',
+        ...cardShadow,
     },
     recurringRow: { flexDirection: 'row', alignItems: 'center', padding: 16 },
     catDot: { width: 10, height: 10, borderRadius: 5, marginRight: 12 },
     recurringInfo: { flex: 1 },
-    recurringName: { fontSize: 15, fontWeight: '600', marginBottom: 2 },
-    recurringDetail: { fontSize: 13 },
+    recurringName: { fontSize: 15, fontFamily: FONT.semibold, marginBottom: 2 },
+    recurringDetail: { fontFamily: FONT.regular, fontSize: 13 },
 
-    filterBar: { paddingHorizontal: 20, marginTop: 20, marginBottom: 4 },
-    filterChip: {
-        paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20,
-        marginRight: 8, backgroundColor: 'transparent',
-    },
-    filterText: { fontSize: 14, fontWeight: '600' },
+    filterText: { fontSize: 14, fontFamily: FONT.semibold },
 
-    dateRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 16, marginBottom: 8, paddingHorizontal: 20 },
-    dateLabel: { fontSize: 13, fontWeight: '600', letterSpacing: 0.5 },
-    expenseItem: {
-        flexDirection: 'row', alignItems: 'center', padding: 14, borderRadius: 16,
-        marginBottom: 8, marginHorizontal: 20,
-        shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.03, shadowRadius: 4, elevation: 1,
-    },
-    iconBox: { width: 42, height: 42, borderRadius: 14, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
-    expenseInfo: { flex: 1 },
-    expenseTitle: { fontSize: 15, fontWeight: '600', marginBottom: 2 },
-    expenseCategory: { fontSize: 13 },
-    expenseAmount: { fontSize: 16, fontWeight: '700' },
-    emptyState: { padding: 32, borderRadius: 20, alignItems: 'center', marginHorizontal: 20 },
-    emptyText: { fontSize: 16 },
+    searchSummary: { fontSize: 13, fontFamily: FONT.semibold, marginTop: 12 },
+    showMore: { height: 48, justifyContent: 'center', alignItems: 'center' },
+    dateRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 12, marginBottom: 8 },
+    dateLabel: { fontSize: 13, fontFamily: FONT.semibold, },
+    expenseItem: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14, borderBottomWidth: 1 },
+    nestedItem: { marginLeft: 24 },
+    iconBox: { width: 40, height: 40, borderRadius: RADIUS.icon, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
+    expenseInfo: { flex: 1, marginRight: 8 },
+    expenseTitle: { fontSize: 15, fontFamily: FONT.semibold, marginBottom: 2 },
+    expenseCategory: { fontFamily: FONT.regular, fontSize: 13 },
+    expenseAmount: { fontSize: 16, fontFamily: FONT.semibold },
+    emptyState: { padding: 32, borderRadius: RADIUS.card, alignItems: 'center', ...cardShadow },
+    emptyText: { fontFamily: FONT.regular, fontSize: 16 },
 
     // Modals
     modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
     modalCard: {
-        width: '100%', borderTopLeftRadius: 28, borderTopRightRadius: 28,
+        width: '100%', borderTopLeftRadius: RADIUS.sheet, borderTopRightRadius: RADIUS.sheet,
         padding: 24, paddingBottom: Platform.OS === 'ios' ? 40 : 24,
-        shadowColor: '#000', shadowOffset: { width: 0, height: -8 },
-        shadowOpacity: 0.15, shadowRadius: 24, elevation: 10,
+        ...cardShadow,
     },
     modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
-    modalTitle: { fontSize: 20, fontWeight: '800' },
-    modalSubtitle: { fontSize: 13, marginBottom: 12, lineHeight: 18 },
-    fieldLabel: { fontSize: 12, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 6, marginTop: 12 },
-    modalInput: { flexDirection: 'row', alignItems: 'center', height: 50, borderRadius: 14, borderWidth: 1, paddingHorizontal: 14 },
-    currencyPfx: { fontSize: 17, fontWeight: '700', marginRight: 8 },
-    modalTextInput: { flex: 1, fontSize: 16, height: '100%' },
+    modalTitle: { fontSize: 20, fontFamily: FONT.semibold },
+    modalSubtitle: { fontFamily: FONT.regular, fontSize: 13, marginBottom: 12, lineHeight: 18 },
+    fieldLabel: { fontSize: 12, fontFamily: FONT.semibold, marginBottom: 6, marginTop: 12 },
+    currencyPfx: { fontSize: 17, fontFamily: FONT.semibold, marginRight: 8 },
     dropdownBtn: {
         flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-        height: 50, borderRadius: 14, borderWidth: 1, paddingHorizontal: 14,
+        height: 50, borderRadius: RADIUS.card, borderWidth: 1, paddingHorizontal: 14,
     },
     dropdownRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-    dropdownText: { fontSize: 15, fontWeight: '500' },
-    pickerList: { borderRadius: 14, borderWidth: 1, marginTop: 6, overflow: 'hidden' },
+    dropdownText: { fontSize: 15, fontFamily: FONT.medium },
+    pickerList: { borderRadius: RADIUS.card, borderWidth: 1, marginTop: 6, overflow: 'hidden' },
     pickerItem: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 10, paddingHorizontal: 14 },
-    pickerItemText: { fontSize: 14, fontWeight: '500' },
-    previewBox: { marginTop: 12, padding: 12, borderRadius: 12, alignItems: 'center' },
-    previewText: { fontSize: 16, fontWeight: '700' },
-    saveBtn: { height: 50, borderRadius: 14, justifyContent: 'center', alignItems: 'center', marginTop: 18 },
-    saveBtnText: { color: '#FFF', fontSize: 16, fontWeight: '700' },
+    pickerItemText: { fontSize: 14, fontFamily: FONT.medium },
+    previewBox: { marginTop: 12, padding: 12, borderRadius: RADIUS.card, alignItems: 'center' },
+    previewText: { fontSize: 16, fontFamily: FONT.semibold },
+    saveBtn: { height: 50, borderRadius: RADIUS.card, justifyContent: 'center', alignItems: 'center', marginTop: 18 },
+    saveBtnText: { color: '#FFF', fontSize: 16, fontFamily: FONT.semibold },
 
     // Action Sheet
     actionOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-    actionSheet: { borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, paddingBottom: Platform.OS === 'ios' ? 40 : 24 },
-    actionTitle: { fontSize: 14, fontWeight: '600', textAlign: 'center', marginBottom: 16 },
+    actionSheet: { borderTopLeftRadius: RADIUS.sheet, borderTopRightRadius: RADIUS.sheet, padding: 20, paddingBottom: Platform.OS === 'ios' ? 40 : 24 },
+    actionTitle: { fontSize: 14, fontFamily: FONT.semibold, textAlign: 'center', marginBottom: 16 },
     actionOption: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 16, paddingHorizontal: 8 },
-    actionOptionText: { fontSize: 17, fontWeight: '600' },
-    actionCancel: { marginTop: 10, height: 48, borderRadius: 14, justifyContent: 'center', alignItems: 'center' },
-    actionCancelText: { fontSize: 16, fontWeight: '700' },
+    actionOptionText: { fontSize: 17, fontFamily: FONT.semibold },
+    actionCancel: { marginTop: 10, height: 48, borderRadius: RADIUS.card, justifyContent: 'center', alignItems: 'center' },
+    actionCancelText: { fontSize: 16, fontFamily: FONT.semibold },
 });

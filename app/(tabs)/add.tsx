@@ -7,8 +7,9 @@ import { insertExpense } from '@/lib/data';
 import { toLocalDateStr } from '@/lib/dates';
 import { checkIsOnline } from '@/lib/connectivity';
 import * as haptics from '@/lib/haptics';
-import { useColorScheme } from '@/hooks/use-color-scheme';
-import { Coffee, Car, Film, Heart, ShoppingBag, Home, Book, Package, ChevronDown, Check, ArrowLeft } from 'lucide-react-native';
+import { Screen } from '@/components/screen';
+import { FONT, RADIUS, cardShadow, useTheme } from '@/lib/theme';
+import { Coffee, Car, Film, Heart, ShoppingBag, Home, Book, Package, ChevronDown, Check } from 'lucide-react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const CATEGORIES = ['Food', 'Transport', 'Entertainment', 'Health', 'Shopping', 'Home', 'Education', 'Other'];
@@ -35,7 +36,7 @@ const getCategoryIcon = (category: string, color: string) => {
 export default function AddExpenseScreen() {
     const router = useRouter();
     const { profile } = useStore();
-    const colorScheme = useColorScheme();
+    const c = useTheme();
 
     const [amount, setAmount] = useState('');
     const [description, setDescription] = useState('');
@@ -66,14 +67,6 @@ export default function AddExpenseScreen() {
 
     const getCatColor = (cat: string) => CATEGORY_COLORS[cat] || customCategoryColors[cat] || '#6B7280';
 
-    const isDark = colorScheme === 'dark';
-    const bgColor = isDark ? '#121212' : '#F9FAFB';
-    const cardBg = isDark ? '#1E1E1E' : '#FFFFFF';
-    const textColor = isDark ? '#FFFFFF' : '#111827';
-    const secondaryText = isDark ? '#9CA3AF' : '#6B7280';
-    const inputBgColor = isDark ? '#1E1E1E' : '#F5F5F5';
-    const borderColor = isDark ? '#333333' : '#E0E0E0';
-    const primaryColor = '#4F46E5';
 
     const handleDescriptionChange = (text: string) => {
         setDescription(text);
@@ -144,27 +137,21 @@ export default function AddExpenseScreen() {
 
     return (
         <KeyboardAvoidingView
-            style={[styles.container, { backgroundColor: bgColor }]}
+            style={[styles.container, { backgroundColor: c.header }]}
             behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         >
-            <View style={[styles.header, { backgroundColor: cardBg, borderBottomColor: borderColor }]}>
-                <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
-                    <ArrowLeft color={textColor} size={24} />
-                </TouchableOpacity>
-                <Text style={[styles.headerTitle, { color: textColor }]}>Add Expense</Text>
-                <View style={{ width: 40 }} />
-            </View>
+            <Screen title="Add Expense" onBack={() => router.back()}>
 
             <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
 
                 <View style={styles.amountContainer}>
-                    <Text style={[styles.currencySymbol, { color: textColor }]}>
+                    <Text style={[styles.currencySymbol, { color: c.text }]}>
                         {profile?.currency === 'ESP' ? '€' : '$'}
                     </Text>
                     <TextInput
-                        style={[styles.amountInput, { color: textColor }]}
+                        style={[styles.amountInput, { color: c.text }]}
                         placeholder="0.00"
-                        placeholderTextColor={secondaryText}
+                        placeholderTextColor={c.muted}
                         value={amount}
                         onChangeText={setAmount}
                         keyboardType="decimal-pad"
@@ -172,13 +159,13 @@ export default function AddExpenseScreen() {
                     />
                 </View>
 
-                <View style={[styles.form, { backgroundColor: cardBg, borderColor }]}>
-                    <View style={styles.inputGroup}>
-                        <Text style={[styles.label, { color: secondaryText }]}>Description</Text>
+                <View style={[styles.form, { backgroundColor: c.card, borderColor: c.border }]}>
+                    <View style={[styles.inputGroup, { borderBottomColor: c.border }]}>
+                        <Text style={[styles.label, { color: c.muted }]}>Description</Text>
                         <TextInput
-                            style={[styles.input, { color: textColor, borderBottomColor: borderColor }]}
+                            style={[styles.input, { color: c.text, borderBottomColor: c.border }]}
                             placeholder="What did you spend on?"
-                            placeholderTextColor={secondaryText}
+                            placeholderTextColor={c.muted}
                             value={description}
                             onChangeText={handleDescriptionChange}
                             onBlur={() => {
@@ -189,28 +176,28 @@ export default function AddExpenseScreen() {
                         />
                     </View>
 
-                    <View style={styles.inputGroup}>
-                        <Text style={[styles.label, { color: secondaryText }]}>Category</Text>
+                    <View style={[styles.inputGroup, { borderBottomColor: c.border }]}>
+                        <Text style={[styles.label, { color: c.muted }]}>Category</Text>
                         <TouchableOpacity
-                            style={[styles.categorySelector, { borderBottomColor: borderColor }]}
+                            style={[styles.categorySelector, { borderBottomColor: c.border }]}
                             onPress={() => setShowCategoryPicker(!showCategoryPicker)}
                         >
                             <View style={styles.categoryRow}>
-                                <View style={[styles.iconBox, { backgroundColor: isDark ? '#333' : '#F3F4F6' }]}>
+                                <View style={[styles.iconBox, { backgroundColor: c.soft }]}>
                                     {getCategoryIcon(category, getCatColor(category))}
                                 </View>
-                                <Text style={[styles.categoryText, { color: textColor }]}>{category}</Text>
+                                <Text style={[styles.categoryText, { color: c.text }]}>{category}</Text>
                             </View>
 
                             {isCategorizing ? (
-                                <ActivityIndicator color={primaryColor} size="small" />
+                                <ActivityIndicator color={c.accent} size="small" />
                             ) : (
-                                <ChevronDown color={secondaryText} size={24} />
+                                <ChevronDown color={c.muted} size={24} />
                             )}
                         </TouchableOpacity>
 
                         {showCategoryPicker && (
-                            <View style={[styles.categoryPicker, { backgroundColor: inputBgColor }]}>
+                            <View style={[styles.categoryPicker, { backgroundColor: c.soft }]}>
                                 {[...CATEGORIES, ...customCategories].map(cat => (
                                     <TouchableOpacity
                                         key={cat}
@@ -222,9 +209,9 @@ export default function AddExpenseScreen() {
                                     >
                                         <View style={styles.categoryRow}>
                                             {getCategoryIcon(cat, getCatColor(cat))}
-                                            <Text style={[styles.optionText, { color: textColor }]}>{cat}</Text>
+                                            <Text style={[styles.optionText, { color: c.text }]}>{cat}</Text>
                                         </View>
-                                        {category === cat && <Check color={primaryColor} size={20} />}
+                                        {category === cat && <Check color={c.accent} size={20} />}
                                     </TouchableOpacity>
                                 ))}
                             </View>
@@ -232,22 +219,22 @@ export default function AddExpenseScreen() {
                     </View>
 
                     <View style={[styles.inputGroup, { borderBottomWidth: 0 }]}>
-                        <Text style={[styles.label, { color: secondaryText }]}>Date</Text>
+                        <Text style={[styles.label, { color: c.muted }]}>Date</Text>
                         <TextInput
-                            style={[styles.input, { color: textColor, borderBottomWidth: 0 }]}
+                            style={[styles.input, { color: c.text, borderBottomWidth: 0 }]}
                             value={date}
                             onChangeText={setDate}
                             placeholder="YYYY-MM-DD"
-                            placeholderTextColor={secondaryText}
+                            placeholderTextColor={c.muted}
                         />
                     </View>
                 </View>
 
             </ScrollView>
 
-            <View style={[styles.footer, { backgroundColor: bgColor }]}>
+            <View style={[styles.footer, { backgroundColor: c.bg }]}>
                 <TouchableOpacity
-                    style={[styles.button, { backgroundColor: primaryColor, opacity: isSaving ? 0.7 : 1 }]}
+                    style={[styles.button, { backgroundColor: c.primary, opacity: isSaving ? 0.7 : 1 }]}
                     onPress={handleSave}
                     disabled={isSaving}
                 >
@@ -258,30 +245,13 @@ export default function AddExpenseScreen() {
                     )}
                 </TouchableOpacity>
             </View>
+            </Screen>
         </KeyboardAvoidingView>
     );
 }
 
 const styles = StyleSheet.create({
     container: { flex: 1 },
-    header: {
-        paddingTop: 60,
-        paddingBottom: 16,
-        paddingHorizontal: 20,
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        borderBottomWidth: 1,
-    },
-    backButton: {
-        width: 40,
-        height: 40,
-        justifyContent: 'center',
-    },
-    headerTitle: {
-        fontSize: 18,
-        fontWeight: '700',
-    },
     scrollContent: {
         padding: 24,
     },
@@ -292,24 +262,22 @@ const styles = StyleSheet.create({
         marginVertical: 40,
     },
     currencySymbol: {
-        fontSize: 48,
-        fontWeight: '600',
+        fontSize: 36,
+        fontFamily: FONT.semibold,
         marginRight: 12,
     },
     amountInput: {
-        fontSize: 64,
-        fontWeight: '800',
+        flexShrink: 1,
+        ...(Platform.OS === 'web' && ({ outlineStyle: 'none' } as any)),
+        fontSize: 48,
+        fontFamily: FONT.semibold,
         minWidth: 150,
     },
     form: {
-        borderRadius: 24,
+        borderRadius: RADIUS.card,
         borderWidth: 1,
         paddingHorizontal: 20,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.05,
-        shadowRadius: 8,
-        elevation: 2,
+        ...cardShadow,
     },
     inputGroup: {
         paddingVertical: 16,
@@ -317,11 +285,12 @@ const styles = StyleSheet.create({
     },
     label: {
         fontSize: 14,
-        fontWeight: '500',
+        fontFamily: FONT.medium,
         marginBottom: 8,
     },
     input: {
-        fontSize: 16,
+        ...(Platform.OS === 'web' && ({ outlineStyle: 'none' } as any)),
+        fontFamily: FONT.regular, fontSize: 16,
         height: 48,
     },
     categorySelector: {
@@ -337,18 +306,18 @@ const styles = StyleSheet.create({
     iconBox: {
         width: 40,
         height: 40,
-        borderRadius: 12,
+        borderRadius: RADIUS.icon,
         justifyContent: 'center',
         alignItems: 'center',
         marginRight: 16,
     },
     categoryText: {
         fontSize: 16,
-        fontWeight: '500',
+        fontFamily: FONT.medium,
     },
     categoryPicker: {
         marginTop: 12,
-        borderRadius: 16,
+        borderRadius: RADIUS.card,
         overflow: 'hidden',
     },
     categoryOption: {
@@ -358,7 +327,7 @@ const styles = StyleSheet.create({
         padding: 16,
     },
     optionText: {
-        fontSize: 16,
+        fontFamily: FONT.regular, fontSize: 16,
         marginLeft: 12,
     },
     footer: {
@@ -367,13 +336,13 @@ const styles = StyleSheet.create({
     },
     button: {
         height: 56,
-        borderRadius: 16,
+        borderRadius: RADIUS.card,
         justifyContent: 'center',
         alignItems: 'center',
     },
     buttonText: {
         color: '#FFF',
         fontSize: 18,
-        fontWeight: '600',
+        fontFamily: FONT.semibold,
     },
 });
